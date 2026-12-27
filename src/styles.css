@@ -72,3 +72,33 @@
 @media(max-width:700px){.topbar{height:58px;padding:0 12px;gap:8px}.dashboard-brand .brand-mark{width:31px;height:31px}.dashboard-brand b{font-size:16px}.dashboard-brand small{font-size:8px}.crumb{display:none}.top-actions{gap:7px}.status-pill{display:none}.top-profile{display:none}.top-new{font-size:9px;min-height:31px;padding:0 9px}.top-new svg{width:13px}.notif{width:30px;height:30px}.taskbar-dock{top:58px;padding:7px 9px;justify-content:flex-start}.pill-taskbar{margin:0;gap:3px;padding:3px}.task-pill{height:36px;padding:0 11px;gap:5px;font-size:10px}.task-pill svg{width:13px;height:13px}.task-pill span{font-size:10px}.task-menu{position:fixed;top:105px;left:50%;min-width:min(260px,calc(100vw - 30px));transform:translateX(-50%)}.task-menu:before{display:none}.content{padding-top:20px}}
 .town-card{width:min(640px,calc(100% - 150px))}
 @media(max-width:700px){.town-card{width:min(56%,520px)}}
+
+/* Task 1: Landing page refinement */
+.landing .landing-nav{border-bottom:1px solid rgba(230,222,206,.7)}
+.landing .landing-nav nav a{position:relative;padding:6px 2px;transition:color .18s ease}
+.landing .landing-nav nav a::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1.5px;background:var(--lawn-deep);transform:scaleX(0);transform-origin:left;transition:transform .2s ease}
+.landing .landing-nav nav a:hover::after,.landing .landing-nav nav a:focus-visible::after{transform:scaleX(1)}
+.landing .hero-wash{background:linear-gradient(90deg,rgba(20,25,20,.72),rgba(24,30,24,.36) 54%,rgba(27,29,24,.08)),linear-gradient(0deg,rgba(22,25,20,.42),transparent 34%)}
+.landing .hero-copy{max-width:640px}
+.landing .hero-copy p{max-width:460px}
+.landing .hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:11px}
+.landing .hero-secondary{min-height:42px;background:rgba(247,241,228,.16);color:#fffdf8;border:1px solid rgba(247,241,228,.45);text-decoration:none;backdrop-filter:blur(8px)}
+.landing .hero-secondary:hover{background:rgba(247,241,228,.26);border-color:#fffdf8;color:#fff}
+.landing .hero-stamp{border:1px solid rgba(78,122,58,.2)}
+.landing .hero-caption{letter-spacing:.3px;text-shadow:0 1px 4px rgba(0,0,0,.35)}
+.landing .town-card{border:1px solid rgba(230,222,206,.9);backdrop-filter:blur(10px)}
+.landing .model-distance{border:1px solid rgba(247,241,228,.18);backdrop-filter:blur(6px)}
+.landing .demand-label{border:1px solid rgba(247,241,228,.16)}
+.landing .demand-label b{color:#ff9b82}
+.landing .model-listing>span{border:1px solid rgba(230,222,206,.92);box-shadow:0 8px 20px rgba(24,27,22,.16)}
+.landing .model-listing.pin-critical>span small{color:var(--roof)}
+.landing .model-listing.pin-recovery>span small{color:var(--lawn-deep)}
+.landing .market-bubble{border:1px solid rgba(230,222,206,.92);backdrop-filter:blur(10px)}
+.landing .feature-card{border:1px solid rgba(30,33,36,.08);transition:transform .28s ease,box-shadow .28s ease}
+.landing .feature-card:hover{transform:translateY(-2px);box-shadow:0 18px 36px rgba(30,33,36,.12)}
+.landing .neighbourhood-grid article{border:1px solid var(--line);transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.landing .neighbourhood-grid article:hover{transform:translateY(-2px);border-color:#cbd9bd;box-shadow:0 12px 28px rgba(47,45,37,.08)}
+.landing .neighbourhood-grid button{cursor:pointer;border-radius:5px;transition:color .18s ease}
+.landing .neighbourhood-grid button:hover{color:#2d4d23}
+@media(max-width:750px){.landing .hero-actions{gap:8px}.landing .hero-actions .button{min-height:38px;padding:0 12px;font-size:11px}.landing .hero-copy p{max-width:320px}}
+@media(prefers-reduced-motion:reduce){.landing .feature-card,.landing .neighbourhood-grid article,.landing .landing-nav nav a::after{transition:none}}
