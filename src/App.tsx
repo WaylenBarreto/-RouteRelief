@@ -2,6 +2,11 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { horizonDestinationUri, supportsAndroidNavigationHandoff } from './horizonMaps';
 import {
+  ASSETS_GEOJSON, BRIDGES_GEOJSON, createAssetMarkerImage, DEFAULT_NETWORK_LAYERS, findNetworkAsset,
+  FLOOD_GEOJSON, LAYER_CONTROLS, LAYER_ID_MAP, NEIGHBOURHOOD_ZONES_GEOJSON, NETWORK_ASSETS,
+  NETWORK_CENTER, NETWORK_ZOOM, type NetworkLayerKey, RECOVERY_GEOJSON, ROADS_GEOJSON, TONE_HEX, TRANSIT_GEOJSON
+} from './networkData';
+import {
   Activity, AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, Bell,
   Bike, Bus, Check, ChevronDown, ChevronRight, CircleHelp, Clock3, CloudRain, Download, FileText,
   GitCompareArrows, Hospital, Layers3, Map as MapIcon, MapPin, Menu, Minus, Navigation, Plus,
@@ -21,49 +26,267 @@ const chartData = [
   {time:'14:00',value:78},{time:'16:00',value:81},{time:'18:00',value:86},{time:'Now',value:88}
 ];
 const TrendChart = lazy(()=>import('./TrendChart'));
-const streets = [
-  {d:'M0 268 C120 260 190 190 300 190 S500 230 740 90',c:'#d2c5aa',w:8},
-  {d:'M10 60 C130 95 190 145 300 190 S500 340 740 300',c:'#d2c5aa',w:7},
-  {d:'M210 0 C230 100 260 160 300 190 S370 300 400 420',c:'#c5b89b',w:10},
-  {d:'M0 360 C140 330 220 280 300 190 S480 70 560 0',c:'#d2c5aa',w:7},
-  {d:'M540 420 C500 320 460 260 400 210 S310 110 300 0',c:'#d2c5aa',w:6},
-  {d:'M70 0 C110 100 140 180 190 260 S260 360 280 420',c:'#ded3be',w:5},
-  {d:'M0 160 C130 170 200 185 300 190 S510 180 740 210',c:'#ded3be',w:5},
-];
-const nodes = [
-  {x:300,y:190,t:'Bridge 04',s:'Failed',color:'red'}, {x:445,y:270,t:'St Anne’s Hospital',s:'Accessible',color:'green'},
-  {x:193,y:126,t:'Elm Park station',s:'Operational',color:'blue'}, {x:532,y:133,t:'North interchange',s:'Delayed',color:'yellow'},
-  {x:398,y:336,t:'Linden quarter',s:'Partial access',color:'orange'}, {x:112,y:286,t:'Old town market',s:'Operational',color:'green'},
+const CLICKABLE_ASSET_LAYERS = [
+  'rr-assets-bridges',
+  'rr-assets-hospitals',
+  'rr-assets-stops',
+  'rr-assets-schools',
+  'rr-assets-markets',
+  'rr-assets-neighbourhoods',
+  'rr-bridges-line',
 ];
 
-function MapPanel({large=false, layers=true, onSelect}:{large?:boolean;layers?:boolean;onSelect?:(x:string)=>void}) {
-  const mapRef=useRef<HTMLDivElement>(null), mapObj=useRef<maplibregl.Map|null>(null);
-  const [layer,setLayer]=useState<Record<string,boolean>>({roads:true,transit:true,services:true,disruptions:true,recovery:true});
-  const [query,setQuery]=useState(''); const [selected,setSelected]=useState(''); const [full,setFull]=useState(false); const [layerMenu,setLayerMenu]=useState(false);
-  useEffect(()=>{
-    if(!mapRef.current || mapObj.current) return;
-    let cancelled=false;let map:import('maplibre-gl').Map|undefined;
-    void import('maplibre-gl').then(({default:maplibregl})=>{if(cancelled||!mapRef.current)return;map=new maplibregl.Map({container:mapRef.current,style:{version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'}},layers:[{id:'osm',type:'raster',source:'osm'}]},center:[-0.118,51.515],zoom:12.4,attributionControl:{compact:true}});map.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right');mapObj.current=map;});
-    return ()=>{cancelled=true;map?.remove();mapObj.current=null;};
-  },[]);
-  return <div className={`map-wrap ${large?'map-large':''} ${full?'map-full':''}`}>
+function MapPanel({
+  large = false,
+  layers = true,
+  onSelect,
+  visibleLayers,
+  onToggleLayer,
+  selectedName,
+}: {
+  large?: boolean;
+  layers?: boolean;
+  onSelect?: (x: string) => void;
+  visibleLayers?: Record<NetworkLayerKey, boolean>;
+  onToggleLayer?: (key: NetworkLayerKey, checked: boolean) => void;
+  selectedName?: string;
+}) {
+  const mapRef = useRef<HTMLDivElement>(null), mapObj = useRef<maplibregl.Map | null>(null), onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const [internalLayer, setInternalLayer] = useState<Record<NetworkLayerKey, boolean>>(() => ({ ...DEFAULT_NETWORK_LAYERS }));
+  const activeLayers = visibleLayers ?? internalLayer;
+  const activeLayersRef = useRef(activeLayers);
+  activeLayersRef.current = activeLayers;
+  const [mapLoaded, setMapLoaded] = useState(false);
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState('');
+  const [full, setFull] = useState(false);
+  const [layerMenu, setLayerMenu] = useState(false);
+
+  const toggleLayer = (key: NetworkLayerKey, checked: boolean) => {
+    if (onToggleLayer) onToggleLayer(key, checked);
+    else setInternalLayer(v => ({ ...v, [key]: checked }));
+  };
+
+  useEffect(() => {
+    if (selectedName === undefined) return;
+    setSelected(selectedName);
+    const asset = findNetworkAsset(selectedName);
+    if (asset && mapObj.current) {
+      mapObj.current.easeTo({ center: asset.coords, duration: 500 });
+    }
+  }, [selectedName]);
+
+  useEffect(() => {
+    if (!mapRef.current || mapObj.current) return;
+    let cancelled = false;
+    let map: import('maplibre-gl').Map | undefined;
+    void import('maplibre-gl').then(({ default: maplibregl }) => {
+      if (cancelled || !mapRef.current) return;
+      map = new maplibregl.Map({
+        container: mapRef.current,
+        style: {
+          version: 8,
+          sources: {
+            osm: {
+              type: 'raster',
+              tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+              tileSize: 256,
+              attribution: '© OpenStreetMap contributors',
+            },
+          },
+          layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+        },
+        center: NETWORK_CENTER,
+        zoom: NETWORK_ZOOM,
+        attributionControl: { compact: true },
+      });
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+      map.on('load', () => {
+        if (cancelled || !map) return;
+
+        const kinds: Array<'bridges' | 'hospitals' | 'stops' | 'schools' | 'markets' | 'neighbourhoods'> = [
+          'bridges', 'hospitals', 'stops', 'schools', 'markets', 'neighbourhoods',
+        ];
+        for (const kind of kinds) {
+          for (const [tone, hex] of Object.entries(TONE_HEX)) {
+            const imgId = `rr-icon-${kind}-${tone}`;
+            if (!map.hasImage(imgId)) {
+              map.addImage(imgId, createAssetMarkerImage(kind, hex), { pixelRatio: 2 });
+            }
+          }
+        }
+
+        map.addSource('rr-neighbourhoods', { type: 'geojson', data: NEIGHBOURHOOD_ZONES_GEOJSON });
+        map.addSource('rr-flood', { type: 'geojson', data: FLOOD_GEOJSON });
+        map.addSource('rr-roads', { type: 'geojson', data: ROADS_GEOJSON });
+        map.addSource('rr-bridges', { type: 'geojson', data: BRIDGES_GEOJSON });
+        map.addSource('rr-transit', { type: 'geojson', data: TRANSIT_GEOJSON });
+        map.addSource('rr-recovery', { type: 'geojson', data: RECOVERY_GEOJSON });
+        map.addSource('rr-assets', { type: 'geojson', data: ASSETS_GEOJSON });
+
+        map.addLayer({
+          id: 'rr-neighbourhoods-fill',
+          type: 'fill',
+          source: 'rr-neighbourhoods',
+          paint: { 'fill-color': ['get', 'fill'], 'fill-opacity': 0.13 },
+        });
+        map.addLayer({
+          id: 'rr-neighbourhoods-outline',
+          type: 'line',
+          source: 'rr-neighbourhoods',
+          paint: { 'line-color': ['get', 'fill'], 'line-width': 1.6, 'line-dasharray': [4, 3], 'line-opacity': 0.55 },
+        });
+        map.addLayer({
+          id: 'rr-roads-casing',
+          type: 'line',
+          source: 'rr-roads',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#fffdf8', 'line-width': ['match', ['get', 'kind'], 'primary', 7.5, 5.5] },
+        });
+        map.addLayer({
+          id: 'rr-roads-line',
+          type: 'line',
+          source: 'rr-roads',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#cec1a6', 'line-width': ['match', ['get', 'kind'], 'primary', 4.5, 3] },
+        });
+        map.addLayer({
+          id: 'rr-flood-fill',
+          type: 'fill',
+          source: 'rr-flood',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'fill-color': '#cf513a', 'fill-opacity': 0.2 },
+        });
+        map.addLayer({
+          id: 'rr-flood-outline',
+          type: 'line',
+          source: 'rr-flood',
+          paint: { 'line-color': '#cf513a', 'line-width': 3.5, 'line-dasharray': [5, 4] },
+        });
+        map.addLayer({
+          id: 'rr-transit-line',
+          type: 'line',
+          source: 'rr-transit',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#4e7a3a', 'line-width': 3.5, 'line-opacity': 0.9 },
+        });
+        map.addLayer({
+          id: 'rr-recovery-line',
+          type: 'line',
+          source: 'rr-recovery',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#3f6fa1', 'line-width': 3.5, 'line-dasharray': [4, 3] },
+        });
+        map.addLayer({
+          id: 'rr-bridges-line',
+          type: 'line',
+          source: 'rr-bridges',
+          layout: { 'line-cap': 'round' },
+          paint: { 'line-color': ['get', 'colorHex'], 'line-width': 7 },
+        });
+        map.addLayer({
+          id: 'rr-asset-selected',
+          type: 'circle',
+          source: 'rr-assets',
+          filter: ['==', ['get', 'name'], ''],
+          paint: {
+            'circle-radius': 17,
+            'circle-color': 'rgba(78, 122, 58, 0.16)',
+            'circle-stroke-width': 2.5,
+            'circle-stroke-color': '#1e2124',
+          },
+        });
+
+        for (const kind of kinds) {
+          map.addLayer({
+            id: `rr-assets-${kind}`,
+            type: 'symbol',
+            source: 'rr-assets',
+            filter: ['==', ['get', 'layerKey'], kind],
+            layout: {
+              'icon-image': ['concat', `rr-icon-${kind}-`, ['get', 'tone']],
+              'icon-size': 1,
+              'icon-allow-overlap': true,
+            },
+          });
+        }
+
+        for (const layerId of CLICKABLE_ASSET_LAYERS) {
+          map.on('mouseenter', layerId, () => { if (map) map.getCanvas().style.cursor = 'pointer'; });
+          map.on('mouseleave', layerId, () => { if (map) map.getCanvas().style.cursor = ''; });
+          map.on('click', layerId, e => {
+            const name = e.features?.[0]?.properties?.name as string | undefined;
+            if (!name) return;
+            setSelected(name);
+            onSelectRef.current?.(name);
+          });
+        }
+
+        for (const [key, layerIds] of Object.entries(LAYER_ID_MAP) as [NetworkLayerKey, string[]][]) {
+          const vis = activeLayersRef.current[key] ? 'visible' : 'none';
+          for (const id of layerIds) {
+            if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+          }
+        }
+        setMapLoaded(true);
+      });
+      mapObj.current = map;
+    });
+    return () => {
+      cancelled = true;
+      setMapLoaded(false);
+      map?.remove();
+      mapObj.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapObj.current;
+    if (!map || !mapLoaded) return;
+    for (const [key, layerIds] of Object.entries(LAYER_ID_MAP) as [NetworkLayerKey, string[]][]) {
+      const vis = activeLayers[key] ? 'visible' : 'none';
+      for (const id of layerIds) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+      }
+    }
+  }, [activeLayers, mapLoaded]);
+
+  useEffect(() => {
+    const map = mapObj.current;
+    if (!map || !mapLoaded || !map.getLayer('rr-asset-selected')) return;
+    map.setFilter('rr-asset-selected', ['==', ['get', 'name'], selected || '']);
+  }, [selected, mapLoaded]);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => mapObj.current?.resize(), 60);
+    return () => window.clearTimeout(id);
+  }, [full, large]);
+
+  const handleMapSearch = () => {
+    const match = findNetworkAsset(query);
+    if (match) {
+      if (!activeLayers[match.layerKey]) toggleLayer(match.layerKey, true);
+      setSelected(match.name);
+      onSelect?.(match.name);
+      mapObj.current?.flyTo({ center: match.coords, zoom: 13.6, duration: 600 });
+    } else {
+      const fallback = query.trim() || 'Elm Park station';
+      setSelected(fallback);
+      onSelect?.(fallback);
+    }
+  };
+
+  const popupAsset = findNetworkAsset(selected);
+
+  return <div className={`map-wrap ${large ? 'map-large' : ''} ${full ? 'map-full' : ''}`}>
     <div ref={mapRef} className="maplibre" />
-    <svg className="map-overlay" viewBox="0 0 740 420" preserveAspectRatio="none" aria-label="Illustrated street and transit overlay">
-      <g className={layer.roads?'':'hidden'}>{streets.map((s,i)=><path key={i} d={s.d} stroke={s.c} strokeWidth={s.w} fill="none" strokeLinecap="round"/>)}
-        {layer.disruptions&&<path d="M300 190 C355 210 378 244 398 336 S440 380 470 420" stroke="#d85f42" strokeWidth="5" strokeDasharray="9 8" fill="none" />}
-        {layer.transit&&<path d="M190 126 C225 151 265 172 300 190 S350 212 398 336" stroke="#6b9c4f" strokeWidth="3" fill="none" />}
-      </g>
-      {nodes.map((n,i)=><g key={i} className={!layer.services&&i!==0?'hidden':''} onClick={()=>{setSelected(n.t);onSelect?.(n.t)}} style={{cursor:'pointer'}}>
-        <circle cx={n.x} cy={n.y} r={i===0?10:7} fill={n.color==='red'?'#cf513a':n.color==='green'?'#6c994d':n.color==='yellow'?'#d7a32c':n.color==='orange'?'#db7c3b':'#5e89b5'} stroke="#f7f1e4" strokeWidth="3"/>
-        <circle cx={n.x} cy={n.y} r="17" fill="transparent" />
-      </g>)}
-    </svg>
-    <div className="map-search"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search this map" onKeyDown={e=>e.key==='Enter'&&setSelected(query||'Elm Park')} /></div>
-    {layers&&<div className="map-tools"><button title="Layers" className="icon-button" onClick={()=>setLayerMenu(!layerMenu)}><Layers3 size={16}/></button><button title="Fullscreen" className="icon-button" onClick={()=>setFull(!full)}>{full?<X size={16}/>:<Plus size={16}/>}</button><button title="Reset view" className="icon-button" onClick={()=>mapObj.current?.flyTo({center:[-0.118,51.515],zoom:12.4})}><Navigation size={15}/></button></div>}
-    {layerMenu&&<div className="layer-flyout">{Object.entries({roads:'Road links',transit:'Transit routes',services:'Key locations',disruptions:'Disruption overlays',recovery:'Recovery routes'}).map(([key,label])=><label key={key}><input type="checkbox" checked={layer[key]} onChange={e=>setLayer(v=>({...v,[key]:e.target.checked}))}/>{label}</label>)}</div>}
-    {layers&&<div className="map-legend"><b>Network status</b><span><i className="dot green"/>Operational</span><span><i className="dot yellow"/>Delayed</span><span><i className="dot orange"/>Disrupted</span><span><i className="dot red"/>Failed</span><span><i className="dot blue"/>Recovery route</span></div>}
-    {selected&&<div className="map-popup"><button className="popup-close" onClick={()=>setSelected('')}><X size={14}/></button><span className="eyebrow">Network asset</span><strong>{selected}</strong><small>Condition updated 4 minutes ago</small><button className="text-link" onClick={()=>onSelect?.(selected)}>View details <ArrowRight size={13}/></button><HorizonAction destination={selected}/></div>}
-    {layers&&<div className="map-credit">Elm Park · sample network data</div>}
+    <div className="map-search"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search asset or corridor" onKeyDown={e => e.key === 'Enter' && handleMapSearch()} /></div>
+    {layers && <div className="map-tools"><button title="Layers" className="icon-button" onClick={() => setLayerMenu(!layerMenu)}><Layers3 size={16}/></button><button title="Fullscreen" className="icon-button" onClick={() => setFull(!full)}>{full ? <X size={16}/> : <Plus size={16}/>}</button><button title="Reset view" className="icon-button" onClick={() => mapObj.current?.flyTo({ center: NETWORK_CENTER, zoom: NETWORK_ZOOM })}><Navigation size={15}/></button></div>}
+    {layerMenu && <div className="layer-flyout">{LAYER_CONTROLS.filter(c => ['roads', 'bridges', 'transit', 'hospitals', 'flood', 'recovery'].includes(c.key)).map(({ key, label }) => <label key={key}><input type="checkbox" checked={activeLayers[key]} onChange={e => toggleLayer(key, e.target.checked)} />{label}</label>)}</div>}
+    {layers && <div className="map-legend"><b>Network status</b><span><i className="dot green"/>Operational</span><span><i className="dot yellow"/>Delayed</span><span><i className="dot orange"/>Disrupted</span><span><i className="dot red"/>Failed</span><span><i className="dot blue"/>Recovery route</span></div>}
+    {selected && <div className="map-popup"><button className="popup-close" aria-label="Close popup" onClick={() => setSelected('')}><X size={14}/></button><span className="eyebrow">{popupAsset ? popupAsset.category.toUpperCase() : 'NETWORK ASSET'}</span><div className="popup-title-row"><strong>{selected}</strong>{popupAsset && <span className={`state-tag ${popupAsset.tone}`}>{popupAsset.status}</span>}</div><small>{popupAsset ? `${popupAsset.corridor} · Updated ${popupAsset.updated}` : 'Illustrative sample location'}</small><button className="text-link" onClick={() => onSelect?.(selected)}>Inspect details <ArrowRight size={13}/></button><HorizonAction destination={selected}/></div>}
+    {layers && <div className="map-credit">Elm Park · illustrative GeoJSON network</div>}
   </div>;
 }
 
@@ -73,6 +296,9 @@ export default function App(){
   const [resources,setResources]=useState({buses:12,drivers:18,capacity:42,distance:8,hours:10,walk:600});
   const [failure,setFailure]=useState('Bridge failure'); const [severity,setSeverity]=useState('Major');
   const [search,setSearch]=useState('');
+  const [networkLayers,setNetworkLayers]=useState<Record<NetworkLayerKey,boolean>>(()=>({...DEFAULT_NETWORK_LAYERS}));
+  const toggleNetworkLayer=(key:NetworkLayerKey,checked:boolean)=>setNetworkLayers(v=>({...v,[key]:checked}));
+  const selectedAssetInfo=useMemo(()=>findNetworkAsset(selectedAsset),[selectedAsset]);
   const [planOrder,setPlanOrder]=useState<string[]>([]); const [intelSort,setIntelSort]=useState<'criticality'|'name'>('criticality'); const [intelAscending,setIntelAscending]=useState(false);
   useEffect(()=>{const handler=(e:Event)=>toast((e as CustomEvent<string>).detail);window.addEventListener('rr-toast',handler);return()=>window.removeEventListener('rr-toast',handler)},[]);
   const go=(p:Page)=>{setPage(p);window.scrollTo({top:0,behavior:'smooth'});};
@@ -113,7 +339,16 @@ export default function App(){
             <div className="panel activity-panel"><div className="panel-head"><div><span className="eyebrow">AUDIT TRAIL</span><h2>Recent activity</h2></div><button className="text-link" onClick={()=>go('reports')}>View all <ArrowRight size={13}/></button></div><div className="activity-list"><ActivityItem icon={CloudRain} status="Completed" tone="good" title="Scenario analysis completed" detail="Bridge 04 failure · connectivity 88%" time="12:42"/><ActivityItem icon={Bus} status="Updated" tone="info" title="Recovery plan updated" detail="Essential links first · 8 buses" time="11:56"/><ActivityItem icon={MapIcon} status="Synced" tone="neutral" title="Network data refreshed" detail="Elm Park road network · 09:15" time="09:15"/></div></div></section>
           <section className="cta-ribbon"><div className="cta-symbol"><Route size={23}/></div><div><span className="eyebrow">READY TO PLAN A RESPONSE?</span><h2>Turn disruption into a route forward.</h2></div><button className="button button-dark" onClick={()=>go('recovery')}>Build recovery plan <ArrowRight size={15}/></button></section>
         </div>}
-        {page==='network'&&<PageFrame eyebrow="CITY NETWORK" title="A living map of the network." desc="Explore streets, transit and essential services across Elm Park." action={<button className="button button-outline" onClick={()=>toast('Network data is up to date.')}><Layers3 size={15}/> Manage layers</button>}><div className="network-layout"><div className="panel layer-panel"><div className="panel-head"><h2>Map layers</h2><SlidersHorizontal size={16}/></div>{Object.entries({roads:'Road network',bridges:'Bridges',transit:'Public transport routes',stops:'Bus stops',hospitals:'Hospitals',schools:'Schools',markets:'Markets',neighbourhoods:'Neighbourhoods',flood:'Flood zones',recovery:'Proposed recovery routes'}).map(([k,v],i)=><label className="layer-row" key={k}><span className={`layer-swatch swatch-${i%5}`}/>{v}<input type="checkbox" defaultChecked={['roads','transit','hospitals','recovery'].includes(k)}/></label>)}</div><div className="panel network-map"><MapPanel large onSelect={setSelectedAsset}/>{selectedAsset&&<div className="asset-detail"><button className="popup-close" onClick={()=>setSelectedAsset('')}><X size={15}/></button><span className="eyebrow">SELECTED ASSET</span><h3>{selectedAsset}</h3><p>Condition: <b className="green-text">Operational</b></p><p>Network importance <b>High · 84/100</b></p><p>Neighbourhoods served <b>3</b></p><button className="button button-small" onClick={()=>go('intelligence')}>View intelligence</button></div>}</div></div></PageFrame>}
+        {page==='network'&&<div className="network-page"><PageFrame eyebrow="CITY NETWORK · ILLUSTRATIVE SAMPLE" title="A living map of the network." desc="Inspect roads, transit corridors, disruption zones and essential services across the Elm Park sample region." action={<button className="button button-outline" onClick={()=>{setNetworkLayers({...DEFAULT_NETWORK_LAYERS});toast('Map layers reset to default visibility.')}}><Layers3 size={15}/> Reset layers</button>}><div className="network-layout"><div className="network-sidebar"><div className="panel layer-panel"><div className="panel-head"><div><span className="eyebrow">LAYER CONTROLS</span><h2>Map layers</h2></div><button className="text-link" onClick={()=>{const allOn=Object.values(networkLayers).every(Boolean);const next=Object.fromEntries(LAYER_CONTROLS.map(c=>[c.key,!allOn])) as Record<NetworkLayerKey,boolean>;setNetworkLayers(next)}}>{Object.values(networkLayers).every(Boolean)?'Hide all':'Show all'}</button></div>{LAYER_CONTROLS.map(c=><label className="layer-row" key={c.key}><span className={`layer-swatch swatch-shape-${c.shape??'line'}`} style={{background:c.swatch}}/><span>{c.label}</span><input type="checkbox" checked={networkLayers[c.key]} onChange={e=>toggleNetworkLayer(c.key,e.target.checked)}/></label>)}</div><div className="panel network-summary-panel"><div className="panel-head"><div><span className="eyebrow">STATUS &amp; SEVERITY</span><h2>Network summary</h2></div><span className="sample-badge">SAMPLE</span></div><div className="network-kpis"><div><small>Connectivity</small><b>{ran?'81%':'88%'}</b></div><div><small>Disruptions</small><b className="danger-text">{ran?'2 Critical':'1 Critical'}</b></div><div><small>Affected areas</small><b>{ran?'4':'2'}</b></div></div><div className="network-affected-head"><span>KEY MONITORED ASSETS</span><small>{NETWORK_ASSETS.length} total</small></div><div className="network-asset-list">{NETWORK_ASSETS.slice(0,6).map(asset=><button key={asset.id} className={`network-asset-chip ${selectedAsset===asset.name?'active':''}`} onClick={()=>{if(!networkLayers[asset.layerKey])toggleNetworkLayer(asset.layerKey,true);setSelectedAsset(asset.name)}}><span><i className={`dot ${asset.tone}`}/><b>{asset.name}</b><small>{asset.category} · {asset.corridor}</small></span><span className={`state-tag ${asset.tone}`}>{asset.status}</span></button>)}</div></div></div><div className="panel network-map"><MapPanel large visibleLayers={networkLayers} onToggleLayer={toggleNetworkLayer} selectedName={selectedAsset} onSelect={setSelectedAsset}/>{selectedAsset&&<div className="asset-detail"><button className="popup-close" aria-label="Close asset details" onClick={()=>setSelectedAsset('')}><X size={15}/></button><span className="eyebrow">{selectedAssetInfo?selectedAssetInfo.category.toUpperCase():'SELECTED ASSET'}</span><h3>{selectedAsset}</h3>{selectedAssetInfo?<>
+          <p>Condition <span className={`state-tag ${selectedAssetInfo.tone}`}>{selectedAssetInfo.status}</span></p>
+          <p>Severity <b className={selectedAssetInfo.tone==='red'?'danger-text':''}>{selectedAssetInfo.severity}</b></p>
+          <p>Importance <b>{selectedAssetInfo.importance}/100</b></p>
+          <p>Areas served <b>{selectedAssetInfo.neighbourhoodsServed}</b></p>
+          <div className="asset-note">{selectedAssetInfo.note}</div>
+        </>:<>
+          <p>Condition <b className="green-text">Sample lookup</b></p>
+          <div className="asset-note">Custom search target in the Elm Park sample workspace.</div>
+        </>}<div className="asset-actions"><button className="button button-small" onClick={()=>go('intelligence')}>View intelligence</button><button className="text-link" onClick={()=>go('simulator')}>Simulate <ArrowRight size={12}/></button></div></div>}</div></div></PageFrame></div>}
         {page==='simulator'&&<PageFrame eyebrow="DISASTER SIMULATOR" title="Make a scenario. See what changes." desc="Model an incident on the city network and understand its impact before it happens." action={<span className="sample-badge">SAMPLE DATA</span>}><div className="sim-layout"><div className="panel sim-config"><div className="panel-head"><h2>Scenario setup</h2><button className="text-link" onClick={()=>{setRan(false);setScenario('Bridge 04 failure');toast('Scenario reset.')}}><Undo2 size={14}/> Reset</button></div><label className="field-label">Scenario name<input value={scenario} onChange={e=>setScenario(e.target.value)} /></label><label className="field-label">Failure type<select value={failure} onChange={e=>setFailure(e.target.value)}>{['Bridge failure','Road closure','Bus route suspended','Urban flooding','Multiple failures'].map(x=><option key={x}>{x}</option>)}</select></label><label className="field-label">Severity<select value={severity} onChange={e=>setSeverity(e.target.value)}><option>Minor</option><option>Major</option><option>Critical</option></select></label><label className="field-label">Description<textarea defaultValue="River crossing unavailable due to structural damage. Assess access to Linden quarter and nearby services." rows={3}/></label><div className="sub-label">QUICK SCENARIOS</div><div className="preset-row">{['Bridge failure','Urban flooding','Transit disruption','Combined disaster'].map((x,i)=><button className={`preset-chip ${failure===x?'selected':''}`} onClick={()=>{setFailure(x);setScenario(x);setRan(false)}} key={x}>{i===0?<AlertTriangle size={14}/>:i===1?<CloudRain size={14}/>:<Bus size={14}/>} {x}</button>)}</div><button className="button button-primary run-button" onClick={()=>{setRan(true);setScenario(scenario||failure);toast('Impact analysis updated with sample network data.')}}><Activity size={16}/> Run impact analysis <ArrowRight size={16}/></button><p className="form-note">Uses local sample network data. No external systems are changed.</p></div><div className="panel sim-map"><div className="panel-head"><div><span className="eyebrow">SELECT AFFECTED INFRASTRUCTURE</span><h2>Elm Park network</h2></div><span className="small-status">{ran?'Analysis complete':'Ready to simulate'}</span></div><MapPanel large onSelect={setSelectedAsset}/><div className="map-instructions"><MapPin size={15}/> Select an asset on the map to apply this failure. <button onClick={()=>{setSelectedAsset('Bridge 04');toast('Bridge 04 marked for failure.')}}>Select Bridge 04</button></div>{ran&&<div className="result-inline"><Check size={16}/><span><b>Analysis complete</b> · 2 neighbourhoods have limited access and 1 hospital connection is at risk.</span><button onClick={()=>go('impact')}>View impact <ArrowRight size={13}/></button></div>}</div></div></PageFrame>}
         {page==='impact'&&<PageFrame eyebrow="IMPACT ANALYSIS" title="Understand who is affected." desc={`The practical impact of ${scenario}. Every figure below is based on sample city data.`} action={<button className="button button-outline" onClick={()=>go('simulator')}>Edit scenario <ArrowRight size={14}/></button>}><div className="metric-grid impact-metrics"><Metric title="Affected neighbourhoods" value={ran?'4':'2'} detail="of 12 in the region" change="2 with limited access" tone="warn" icon={MapPin}/><Metric title="Remaining connectivity" value={`${88+metricAdjustment}%`} detail="network links operational" change="6% below baseline" tone="danger" icon={Activity}/><Metric title="Hospital access" value={ran?'5 / 6':'6 / 6'} detail="reachable within 20 min" change="1 site at risk" tone="warn" icon={Hospital}/><Metric title="Added journey time" value={ran?'+18':'+12'} detail="minutes average delay" change="on affected journeys" tone="blue" icon={Clock3}/></div><div className="overview-grid impact-grid"><div className="panel map-card"><div className="panel-head"><div><span className="eyebrow">ACCESSIBILITY OVERVIEW</span><h2>Where access is changing</h2></div><span className="tiny-select">By neighbourhood <ChevronDown size={13}/></span></div><MapPanel onSelect={setSelectedAsset}/></div><div className="panel table-panel"><div className="panel-head"><div><span className="eyebrow">ACCESS STATUS</span><h2>Neighbourhoods</h2></div></div>{[['Linden quarter','Partial access','orange','Hospital access at risk'],['Riverside north','Inaccessible','red','No route to market'],['Old Town','Accessible','green','All services reachable'],['Elm Park central','Accessible','green','All services reachable']].map(r=><button className="neighbour-row" key={r[0]} onClick={()=>toast(`${r[0]}: ${r[3]}.`)}><span><i className={`dot ${r[2]}`}/><b>{r[0]}</b><small>{r[3]}</small></span><span className={`state-tag ${r[2]}`}>{r[1]}</span></button>)}</div></div><div className="panel critical-panel"><div className="panel-head"><div><span className="eyebrow">FAILURE RANKING</span><h2>Critical infrastructure</h2></div><button className="text-link" onClick={()=>go('intelligence')}>Open intelligence <ArrowRight size={13}/></button></div><div className="rank-list"><Rank n="01" name="Bridge 04 · River crossing" sub="6 neighbourhoods · 1 hospital" score="94"/><Rank n="02" name="Linden interchange" sub="4 neighbourhoods · 2 schools" score="81"/><Rank n="03" name="Route 7 · North corridor" sub="3 neighbourhoods · 1 market" score="68"/></div></div></PageFrame>}
         {page==='journey'&&<PageFrame eyebrow="JOURNEY PLANNER" title="Can everyone get there and back?" desc="Find practical journeys across walking, buses and temporary shuttles." action={<span className="sample-badge">SAMPLE DATA</span>}><div className="journey-layout"><div className="panel journey-form"><div className="panel-head"><h2>Plan a journey</h2><button className="text-link" onClick={()=>{setSearch('');toast('Journey fields cleared.')}}>Clear</button></div><label className="field-label">Starting location<div className="input-icon"><MapPin size={16}/><input defaultValue="Elm Park station" /></div></label><label className="field-label">Destination<div className="input-icon"><MapPin size={16}/><input defaultValue="St Anne’s Hospital" /></div></label><div className="field-split"><label className="field-label">Depart<input type="time" defaultValue="09:00" /></label><label className="field-label">Return<input type="time" defaultValue="17:30" /></label></div><div className="sub-label">PREFERENCES</div><label className="check-row"><input type="checkbox" defaultChecked/> Include temporary shuttles</label><label className="check-row"><input type="checkbox" defaultChecked/> Show round-trip availability</label><label className="check-row"><input type="checkbox"/> Avoid stairs</label><button className="button button-primary full-button" onClick={()=>toast('Routes refreshed using current sample disruptions.')}><Search size={15}/> Find journeys</button></div><div className="journey-results"><div className="panel journey-map"><MapPanel large layers={false}/></div><div className="journey-heading"><h2>3 ways to get there</h2><span>Updated with current disruptions</span></div><RouteCard time="28 min" walk="420 m" transfers="1 transfer" wait="4 min wait" label="Fastest" mode="Bus 12 · Walk · Shuttle S2" tone="green"/><RouteCard time="36 min" walk="610 m" transfers="Direct shuttle" wait="8 min wait" label="Reliable return" mode="Shuttle S2 · Elm Park station" tone="blue"/><RouteCard time="22 min" walk="1.4 km" transfers="No transfers" wait="—" label="Outbound only" mode="Walk · Bus 12" tone="orange" warning="Return service unavailable after 17:00"/></div></div></PageFrame>}

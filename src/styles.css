@@ -177,3 +177,41 @@
 @media(max-width:700px){.home-dashboard .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.home-dashboard .metric-card{min-height:126px;padding:13px}.home-dashboard .metric-card>strong{font-size:28px}.home-dashboard .map-card,.home-dashboard .incident-panel,.home-dashboard .trend-panel,.home-dashboard .activity-panel{padding:14px}.home-dashboard .map-card .map-wrap{height:275px;min-height:260px}.home-dashboard .trend-panel,.home-dashboard .activity-panel{min-height:auto}.home-dashboard .chart-wrap{height:175px;min-height:175px}.home-dashboard .trend-controls{flex-wrap:wrap;gap:6px}}
 @media(max-width:460px){.home-dashboard .metric-grid{grid-template-columns:1fr}.home-dashboard .metric-card:last-child{grid-column:auto}}
 @media(prefers-reduced-motion:reduce){.home-dashboard .incident{transition:none}}
+
+/* Task 3: City Network & GeoJSON MapPanel refinement */
+.map-popup{z-index:4;max-width:240px;background:rgba(255,253,248,.96);backdrop-filter:blur(8px)}
+.popup-title-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+.state-tag.blue{color:#3c668f;background:#e6eef6}
+.state-tag.yellow{color:#8a6816;background:#f7efd4}
+.network-page .network-layout{grid-template-columns:285px minmax(0,1fr);gap:14px;align-items:start}
+.network-sidebar{display:grid;gap:13px}
+.network-page .layer-panel,.network-summary-panel{padding:15px}
+.network-page .layer-panel .panel-head,.network-summary-panel .panel-head{margin-bottom:10px}
+.network-page .layer-panel .panel-head h2,.network-summary-panel .panel-head h2{font-size:20px}
+.network-page .layer-row{height:36px;gap:9px;font-size:11px;color:#4f514a}
+.network-page .layer-row:last-child{border-bottom:0}
+.swatch-shape-line{width:15px;height:4px;border-radius:3px;flex:none}
+.swatch-shape-dot{width:10px;height:10px;border-radius:50%;flex:none}
+.swatch-shape-zone{width:13px;height:10px;border-radius:3px;opacity:.75;flex:none}
+.network-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 0 12px;border-block:1px solid #eee9df}
+.network-kpis div{display:flex;flex-direction:column;gap:2px}
+.network-kpis small{font-size:9px;color:#7a7971;font-weight:700}
+.network-kpis b{font:18px/1.1 var(--display);color:var(--ink)}
+.network-affected-head{display:flex;align-items:center;justify-content:space-between;margin:12px 0 8px;font-size:9px;font-weight:800;letter-spacing:.75px;color:#7d7c73}
+.network-asset-list{display:grid;gap:6px}
+.network-asset-chip{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;border:1px solid #ece5d7;border-radius:8px;background:#fffefa;text-align:left;transition:background-color .16s ease,border-color .16s ease}
+.network-asset-chip:hover,.network-asset-chip.active{background:#edf2e6;border-color:#bfd0ad}
+.network-asset-chip>span:first-child{display:grid;grid-template-columns:10px 1fr;align-items:center;column-gap:7px;min-width:0}
+.network-asset-chip b{font-size:11px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.network-asset-chip small{grid-column:2;font-size:9.5px;color:#72736b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.network-page .network-map{padding:10px;position:relative}
+.network-page .map-large{height:calc(100vh - 210px);min-height:540px}
+.network-page .asset-detail{width:255px;padding:15px;right:18px;top:18px;z-index:5;background:rgba(255,253,248,.96);backdrop-filter:blur(8px)}
+.network-page .asset-detail h3{font-size:20px;margin:4px 0 10px}
+.network-page .asset-detail p{display:flex;align-items:center;justify-content:space-between;margin:6px 0;font-size:11px;color:#686961}
+.asset-note{margin-top:9px;padding-top:9px;border-top:1px solid #eee9df;font-size:10.5px;line-height:1.45;color:#5d5f57}
+.asset-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:11px}
+.network-page .asset-detail .button{margin-top:0}
+@media(max-width:950px){.network-page .network-layout{grid-template-columns:1fr}.network-sidebar{grid-template-columns:1fr 1fr;align-items:start}.network-page .map-large{height:480px;min-height:420px}}
+@media(max-width:700px){.network-sidebar{grid-template-columns:1fr}.network-page .layer-panel{display:block}.network-page .map-large{height:400px;min-height:360px}.network-page .asset-detail{position:static;width:100%;margin-top:10px}.map-popup{left:12px;right:12px;max-width:none;top:54px}}
+@media(prefers-reduced-motion:reduce){.network-asset-chip{transition:none}}
