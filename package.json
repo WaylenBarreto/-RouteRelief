@@ -11,12 +11,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "latest",
     "lucide-react": "^0.468.0",
     "maplibre-gl": "^5.0.0",
     "react": "latest",
     "react-dom": "latest",
     "recharts": "^2.15.0",
+    "three": "^0.188.0",
     "typescript": "latest",
     "vite": "latest"
   },
