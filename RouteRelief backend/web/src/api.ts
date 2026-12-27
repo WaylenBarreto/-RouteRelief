@@ -3,6 +3,7 @@ import type {
   DatasetManifest,
   EventPreview,
   GeoCollection,
+  JourneyRecord,
   NearbyCandidate,
   PlanData,
   ProfileMode,
@@ -12,8 +13,11 @@ import type {
   StressResult,
 } from './types';
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+export const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl(url), {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -39,11 +43,19 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  health: () => requestJson<{ status: string }>('/api/health'),
+
   listDatasets: () =>
     requestJson<{ default_dataset_id: string; datasets: DatasetManifest[] }>('/api/datasets'),
 
   getDataset: (datasetId: string) =>
     requestJson<DatasetManifest>(`/api/dataset?dataset_id=${encodeURIComponent(datasetId)}`),
+
+  ingestDataset: (datasetId: string, serviceDate?: string) =>
+    requestJson<DatasetManifest>('/api/datasets/ingest', {
+      method: 'POST',
+      body: JSON.stringify({ dataset_id: datasetId, service_date: serviceDate }),
+    }),
 
   getFeatures: (datasetId: string, kind = 'all') =>
     requestJson<GeoCollection>(`/api/features?dataset_id=${encodeURIComponent(datasetId)}&kind=${encodeURIComponent(kind)}`),
@@ -74,6 +86,11 @@ export const api = {
   getScenario: (scenarioId: string) =>
     requestJson<ScenarioData>(`/api/scenarios/${encodeURIComponent(scenarioId)}`),
 
+  getJob: (jobId: string) =>
+    requestJson<{ job_id: string; status: string; progress: number; result_url?: string; result_id?: string; error_message?: string }>(
+      `/api/jobs/${encodeURIComponent(jobId)}`,
+    ),
+
   previewEvent: (scenarioId: string, event: ScenarioEvent) =>
     requestJson<EventPreview>(`/api/scenarios/${encodeURIComponent(scenarioId)}/events/preview`, {
       method: 'POST',
@@ -101,6 +118,22 @@ export const api = {
   getSnapshot: (snapshotId: string) =>
     requestJson<SnapshotData>(`/api/snapshots/${encodeURIComponent(snapshotId)}`),
 
+  getSnapshotGeoJson: (snapshotId: string) =>
+    requestJson<GeoCollection>(`/api/snapshots/${encodeURIComponent(snapshotId)}/geojson`),
+
+  planJourneys: (params: {
+    snapshot_id: string;
+    origin_id: string;
+    service_type: string;
+    departure_sec?: number;
+    visit_duration_sec?: number;
+    return_deadline_sec?: number;
+    profile?: ProfileMode;
+  }) => requestJson<{ snapshot_id: string; dataset_id: string; journey: JourneyRecord }>('/api/journeys', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  }),
+
   createPlan: (params: {
     snapshot_id: string;
     max_buses: number;
@@ -115,6 +148,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(params),
     }),
+
+  getPlan: (planId: string) => requestJson<PlanData>(`/api/plans/${encodeURIComponent(planId)}`),
 
   runStress: (planId: string, planOptionRank = 1) =>
     requestJson<StressResult>(`/api/plans/${encodeURIComponent(planId)}/stress`, {
@@ -144,7 +179,7 @@ export const api = {
     }),
 
   reportUrl: (snapshotId: string, format: 'pdf' | 'csv' | 'geojson') =>
-    `/api/reports/${encodeURIComponent(snapshotId)}?format=${format}`,
+    apiUrl(`/api/reports/${encodeURIComponent(snapshotId)}?format=${format}`),
 
   getBuildings: (datasetId: string, demonstratorsOnly = false) =>
     requestJson<{

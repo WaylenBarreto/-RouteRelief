@@ -302,6 +302,10 @@ export default function App(){
   const [planOrder,setPlanOrder]=useState<string[]>([]); const [intelSort,setIntelSort]=useState<'criticality'|'name'>('criticality'); const [intelAscending,setIntelAscending]=useState(false);
   useEffect(()=>{const handler=(e:Event)=>toast((e as CustomEvent<string>).detail);window.addEventListener('rr-toast',handler);return()=>window.removeEventListener('rr-toast',handler)},[]);
   const go=(p:Page)=>{setPage(p);window.scrollTo({top:0,behavior:'smooth'});};
+  const openNewSimulation=()=>{
+    const simulationUrl=import.meta.env.VITE_SIMULATION_URL?.trim()||'http://127.0.0.1:8000/';
+    window.location.assign(simulationUrl);
+  };
   const toast=(s:string,undo?:()=>void)=>{setNotice(s);setUndoAction(()=>undo??(s==='Scenario reset.'?()=>{setRan(ran);setScenario(scenario)}:null));if(toastTimer.current)window.clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>{setNotice('');setUndoAction(null)},4000)};
   const metricAdjustment=ran? -7:0;
   const updateResource=(key:keyof typeof resources,value:number)=>setResources(v=>({...v,[key]:value}));
@@ -319,7 +323,7 @@ export default function App(){
   return <div className="app-shell">
     <a className="skip-link" href="#main">Skip to content</a>
     <div className="app-main" onPointerMove={spotlight}>
-      <header className="topbar"><button className="dashboard-brand" onClick={()=>go('home')} aria-label="RouteRelief overview"><span className="brand-mark"><Route size={19}/></span><span><b>RouteRelief</b><small>Mobility operations</small></span></button><div className="crumb"><span>Elm Park region</span><ChevronRight size={14}/><b>{NAV.find(n=>n.id===page)?.label??(page==='data'?'Data management':'Settings')}</b><span className="top-sample">SAMPLE CITY</span></div><div className="top-actions"><QuickSearch go={go}/><span className="status-pill"><i/>Simulation current</span><button className="icon-button notif" title="Notifications" onClick={()=>toast('You’re all caught up.')}><Bell size={17}/><i/></button><button className="top-profile" onClick={()=>toast('Signed in as Alex Morgan')}><span className="profile-avatar">AM</span><ChevronDown size={14}/></button><button className="button button-primary top-new" onClick={()=>go('simulator')} onPointerMove={magneticMove} onPointerLeave={magneticReset}><Plus size={16}/> New simulation</button></div></header>
+      <header className="topbar"><button className="dashboard-brand" onClick={()=>go('home')} aria-label="RouteRelief overview"><span className="brand-mark"><Route size={19}/></span><span><b>RouteRelief</b><small>Mobility operations</small></span></button><div className="crumb"><span>Elm Park region</span><ChevronRight size={14}/><b>{NAV.find(n=>n.id===page)?.label??(page==='data'?'Data management':'Settings')}</b><span className="top-sample">SAMPLE CITY</span></div><div className="top-actions"><QuickSearch go={go}/><span className="status-pill"><i/>Simulation current</span><button className="icon-button notif" title="Notifications" onClick={()=>toast('You’re all caught up.')}><Bell size={17}/><i/></button><button className="top-profile" onClick={()=>toast('Signed in as Alex Morgan')}><span className="profile-avatar">AM</span><ChevronDown size={14}/></button><button className="button button-primary top-new" onClick={openNewSimulation} onPointerMove={magneticMove} onPointerLeave={magneticReset}><Plus size={16}/> New simulation</button></div></header>
       <PillTaskbar page={page} go={go}/>
       <main key={page} id="main" className="content">
         {page==='home'&&<div className="home-dashboard">

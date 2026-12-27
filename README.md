@@ -11,6 +11,12 @@ npm run dev
 
 Create a production build with `npm run build`, then preview it with `npm run preview`.
 
+## New simulation integration
+
+The dashboard's **New simulation** button opens the backend-connected Panjim simulation app. Start the backend from `RouteRelief backend` using its README instructions; it serves the simulation UI and API together at `http://127.0.0.1:8000`. Start this dashboard with `npm run dev` in this folder. The button uses port 8000 by default.
+
+To use another simulation URL, set `VITE_SIMULATION_URL` in a root `.env` file, for example `VITE_SIMULATION_URL=http://127.0.0.1:8100/`.
+
 ## Horizon Maps handoff
 
 RouteRelief keeps its MapLibre maps in the dashboard and offers **Open in Horizon Maps** actions on Android for journey results and selected map locations. The action uses the standard Android `geo:` destination URI. Android decides which installed app opens the destination; RouteRelief cannot verify whether Horizon is installed or selected. Desktop and non-Android browsers keep using the RouteRelief map and do not show this action.

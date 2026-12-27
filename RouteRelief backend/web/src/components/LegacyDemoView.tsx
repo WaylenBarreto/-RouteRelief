@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ImmersiveMap, ImmersiveMapSettings, dayStyleFile } from '@artembobkin/immersive-map';
+import { apiUrl } from '../api';
 
 type Point = [number, number];
 type State = { served: number; shuttles: string[]; links: [string, string, string][]; trips: Record<string, Record<string, number | null>> };
@@ -27,7 +28,7 @@ export const LegacyDemoView: React.FC<{ onBack: () => void }> = ({ onBack }) => 
     const c = new AbortController();
     set(undefined);
     fail('');
-    fetch('/api/demo', { method: 'POST', body: JSON.stringify(s), headers: { 'Content-Type': 'application/json' }, signal: c.signal })
+    fetch(apiUrl('/api/demo'), { method: 'POST', body: JSON.stringify(s), headers: { 'Content-Type': 'application/json' }, signal: c.signal })
       .then((r) => {
         if (!r.ok) throw Error('API returned ' + r.status);
         return r.json();
@@ -53,8 +54,8 @@ export const LegacyDemoView: React.FC<{ onBack: () => void }> = ({ onBack }) => 
       container: document.getElementById('legacy-map')!,
       camera: { center: city.center, zoom: 15, pitch: 0.85 },
       settings: ImmersiveMapSettings.fromStyleFile(dayStyleFile)
-        .tileArchive('/maps/base.pmtiles')
-        .buildingTiles({ archiveURL: '/maps/buildings.pmtiles' })
+        .tileArchive(apiUrl('/maps/base.pmtiles'))
+        .buildingTiles({ archiveURL: apiUrl('/maps/buildings.pmtiles') })
         .modelArchive(null),
     })
       .then((m) => {
