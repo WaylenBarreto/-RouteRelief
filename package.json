@@ -2,11 +2,13 @@
   "name": "routerelief",
   "private": true,
   "version": "1.0.0",
+  "description": "Disaster response and urban mobility intelligence frontend for simulating disruptions, assessing accessibility impacts, and planning recovery routes.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
