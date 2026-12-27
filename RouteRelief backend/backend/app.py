@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -103,6 +104,17 @@ def evaluate(s: Scenario, shuttles: tuple[str, ...]) -> dict[str, Any]:
 # Application & shared services
 # ---------------------------------------------------------------------------
 app = FastAPI(title="RouteRelief API", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+    ],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
+)
 storage = Storage()
 _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rr-worker")
 

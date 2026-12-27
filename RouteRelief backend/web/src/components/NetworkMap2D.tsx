@@ -130,13 +130,13 @@ export const NetworkMap2D: React.FC<Props> = ({
       >
         <defs>
           <pattern id="grid2d" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#e4e2d6" strokeWidth="1" />
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#173040" strokeWidth="1" />
           </pattern>
           <pattern id="floodHatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="10" stroke="#144dbb" strokeWidth="2" strokeOpacity="0.3" />
+            <line x1="0" y1="0" x2="0" y2="10" stroke="#61c8f4" strokeWidth="2" strokeOpacity="0.42" />
           </pattern>
         </defs>
-        <rect x="0" y="0" width={width} height={height} fill="#f4f2ea" />
+        <rect x="0" y="0" width={width} height={height} fill="#081722" />
         <rect x="0" y="0" width={width} height={height} fill="url(#grid2d)" />
 
         {/* Committed flood polygons */}
@@ -145,8 +145,8 @@ export const NetworkMap2D: React.FC<Props> = ({
             <g key={`fp-${i}`}>
               <polygon
                 points={toPoints(fp.polygon)}
-                fill="rgba(29, 130, 232, 0.28)"
-                stroke="#144dbb"
+                fill="rgba(56, 168, 224, 0.24)"
+                stroke="#61c8f4"
                 strokeWidth="2"
                 strokeDasharray="6,4"
               />
@@ -160,8 +160,8 @@ export const NetworkMap2D: React.FC<Props> = ({
             {draftPolygon.length >= 3 ? (
               <polygon
                 points={toPoints(draftPolygon)}
-                fill="rgba(29, 130, 232, 0.20)"
-                stroke="#144dbb"
+                fill="rgba(56, 168, 224, 0.18)"
+                stroke="#61c8f4"
                 strokeWidth="2.5"
                 strokeDasharray="5,4"
               />
@@ -169,14 +169,14 @@ export const NetworkMap2D: React.FC<Props> = ({
               <polyline
                 points={toPoints(draftPolygon)}
                 fill="none"
-                stroke="#144dbb"
+                stroke="#61c8f4"
                 strokeWidth="2.5"
                 strokeDasharray="5,4"
               />
             )}
             {draftPolygon.map((pt, idx) => {
               const [x, y] = project.toXY(pt[0], pt[1]);
-              return <circle key={idx} cx={x} cy={y} r={5} fill="#144dbb" stroke="#fff" strokeWidth="2" />;
+              return <circle key={idx} cx={x} cy={y} r={5} fill="#61c8f4" stroke="#e8f3f7" strokeWidth="2" />;
             })}
           </g>
         )}
@@ -195,16 +195,16 @@ export const NetworkMap2D: React.FC<Props> = ({
             const isSteps = f.properties.kind === 'steps';
             const isBridge = Boolean(bid);
             const stroke = isClosed
-              ? '#bd3522'
+              ? '#ff7180'
               : isHl
-                ? '#b45309'
+                ? '#ffc36b'
                 : isUnderpass
-                  ? '#0f766e'
+                  ? '#39d6a0'
                   : isSteps
-                    ? '#7c6f64'
+                    ? '#91a8b5'
                     : isBridge
-                      ? '#1f4e56'
-                      : '#006b61';
+                      ? '#74b7ca'
+                      : '#3b8290';
             const dash = isClosed ? '9,6' : isSteps ? '3,4' : f.properties.oneway ? '10,3,2,3' : undefined;
             const sw = isHl ? 9 : isClosed ? 7 : isBridge ? 7 : 4.5;
             const pts = coords.map((c) => project.toXY(c[0], c[1]));
@@ -234,8 +234,8 @@ export const NetworkMap2D: React.FC<Props> = ({
                   <polyline
                     points={toPoints(coords)}
                     fill="none"
-                    stroke="#ffffff"
-                    strokeWidth={sw + 5}
+                    stroke="#c6e8f1"
+                    strokeWidth={sw + 4}
                     strokeLinecap="round"
                   />
                 )}
@@ -250,22 +250,22 @@ export const NetworkMap2D: React.FC<Props> = ({
                 />
                 {isClosed && (
                   <g transform={`translate(${mx}, ${my})`}>
-                    <circle r={9} fill="#bd3522" stroke="#fff" strokeWidth="2" />
+                    <circle r={9} fill="#ff7180" stroke="#fff" strokeWidth="2" />
                     <path d="M-3.5,-3.5 L3.5,3.5 M3.5,-3.5 L-3.5,3.5" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
                   </g>
                 )}
                 {!isClosed && isUnderpass && (
                   <g transform={`translate(${mx}, ${my + 16})`}>
-                    <rect x="-46" y="-9" width="92" height="17" rx="4" fill="#e6f4f1" stroke="#0f766e" strokeWidth="1" />
-                    <text textAnchor="middle" y="3" fontSize="9.5" fill="#0f766e" fontWeight="700">
+                    <rect x="-46" y="-9" width="92" height="17" rx="4" fill="#0b2929" stroke="#39d6a0" strokeWidth="1" />
+                    <text textAnchor="middle" y="3" fontSize="9.5" fill="#8af0ca" fontWeight="700">
                       Underpass OPEN
                     </text>
                   </g>
                 )}
                 {isBridge && !isClosed && (
                   <g transform={`translate(${mx}, ${my - 14})`}>
-                    <rect x="-28" y="-9" width="56" height="16" rx="4" fill="#183338" />
-                    <text textAnchor="middle" y="2.5" fontSize="9.5" fill="#fff" fontWeight="700">
+                    <rect x="-28" y="-9" width="56" height="16" rx="4" fill="#102635" stroke="#4b7689" strokeWidth="0.8" />
+                    <text textAnchor="middle" y="2.5" fontSize="9.5" fill="#e8f3f7" fontWeight="700">
                       {bid}
                     </text>
                   </g>
@@ -283,7 +283,7 @@ export const NetworkMap2D: React.FC<Props> = ({
               <polyline
                 points={toPoints(sh.outbound_coords)}
                 fill="none"
-                stroke="#144dbb"
+                stroke="#ffc36b"
                 strokeWidth={isPreview ? 5 : 6.5}
                 strokeDasharray={isPreview ? '10,6' : undefined}
                 strokeLinecap="round"
@@ -297,7 +297,7 @@ export const NetworkMap2D: React.FC<Props> = ({
         {selectedJourney &&
           [...selectedJourney.outbound_legs, ...selectedJourney.return_legs].map((leg, i) => {
             if (!leg.coords || leg.coords.length < 2) return null;
-            const col = leg.mode === 'shuttle' ? '#144dbb' : leg.mode === 'walk' ? '#b45309' : '#059669';
+            const col = leg.mode === 'shuttle' ? '#ffc36b' : leg.mode === 'walk' ? '#61c8f4' : '#39d6a0';
             return (
               <polyline
                 key={`jleg-${i}`}
@@ -333,8 +333,8 @@ export const NetworkMap2D: React.FC<Props> = ({
                 cx={x}
                 cy={y}
                 r={5.5}
-                fill={fullClosed ? '#bd3522' : skipped ? '#b45309' : '#ffffff'}
-                stroke={fullClosed ? '#7f1d1d' : skipped ? '#78350f' : '#183338'}
+                fill={fullClosed ? '#ff7180' : skipped ? '#ffc36b' : '#dff3f7'}
+                stroke={fullClosed ? '#5b1c29' : skipped ? '#725022' : '#0c1c26'}
                 strokeWidth="2"
               />
             </g>
@@ -347,7 +347,7 @@ export const NetworkMap2D: React.FC<Props> = ({
           const [x, y] = project.toXY(lon, lat);
           const stype = String(f.properties.service_type);
           const badge = stype === 'hospital' || stype === 'clinic' ? 'H' : stype === 'school' ? 'S' : 'M';
-          const bg = stype === 'hospital' || stype === 'clinic' ? '#b91c1c' : stype === 'school' ? '#1d4ed8' : '#047857';
+          const bg = stype === 'hospital' || stype === 'clinic' ? '#f05f72' : stype === 'school' ? '#5aa8ef' : '#31bd91';
           return (
             <g key={`fac-${f.id}`} transform={`translate(${x + 18}, ${y - 20})`} pointerEvents="none">
               <rect x="-10" y="-10" width="20" height="20" rx="5" fill={bg} stroke="#fff" strokeWidth="2" />
@@ -366,9 +366,9 @@ export const NetworkMap2D: React.FC<Props> = ({
           const labelY = isTopEdge ? -18 : isPatto ? 24 : 22;
           return (
             <g key={`orig-${oid}`} transform={`translate(${x}, ${y})`} pointerEvents="none">
-              <circle r="8" fill="#183338" opacity="0.12" />
-              <rect x="-42" y={labelY - 11} width="84" height="15" rx="3" fill="rgba(244,242,234,0.85)" />
-              <text y={labelY} textAnchor="middle" fontSize="11" fontWeight="700" fill="#183338" className="map-label">
+              <circle r="8" fill="#3bd9f2" opacity="0.13" />
+              <rect x="-42" y={labelY - 11} width="84" height="15" rx="3" fill="rgba(7, 19, 29, 0.88)" stroke="rgba(120, 180, 200, 0.4)" />
+              <text y={labelY} textAnchor="middle" fontSize="11" fontWeight="700" fill="#d7e9ef" className="map-label">
                 {f.properties.name}
               </text>
             </g>
@@ -380,7 +380,7 @@ export const NetworkMap2D: React.FC<Props> = ({
           const [x, y] = project.toXY(v.coord[0], v.coord[1]);
           return (
             <g key={v.id} transform={`translate(${x}, ${y})`} pointerEvents="none">
-              <circle r="11" fill={v.mode === 'shuttle' ? '#144dbb' : '#006b61'} stroke="#fff" strokeWidth="2.5" />
+              <circle r="11" fill={v.mode === 'shuttle' ? '#ffc36b' : '#39d6a0'} stroke="#07131d" strokeWidth="2.5" />
               <text textAnchor="middle" y="3.5" fontSize="8" fontWeight="800" fill="#fff">
                 {v.mode === 'walk' ? 'W' : v.mode === 'wait' || v.mode === 'transfer' ? '⏳' : 'B'}
               </text>

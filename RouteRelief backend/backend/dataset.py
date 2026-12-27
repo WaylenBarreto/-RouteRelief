@@ -17,6 +17,7 @@ import math
 import shutil
 import subprocess
 import tempfile
+import threading
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass, field
@@ -1425,9 +1426,16 @@ def load_legacy_demo_as_dataset(demo_path: Path = DEMO_JSON_PATH) -> Dataset:
 
 
 _DATASET_CACHE: dict[str, Dataset] = {}
+_DATASET_LOCK = threading.RLock()
 
 
 def load_dataset(path_or_id: str | Path, force_reload: bool = False) -> Dataset:
+    """Load a dataset safely when API requests arrive concurrently."""
+    with _DATASET_LOCK:
+        return _load_dataset(path_or_id, force_reload)
+
+
+def _load_dataset(path_or_id: str | Path, force_reload: bool = False) -> Dataset:
     """Load a dataset by ID (from derived/, fixtures/, or 'demo') or direct path."""
     key = str(path_or_id)
     if not force_reload and key in _DATASET_CACHE:

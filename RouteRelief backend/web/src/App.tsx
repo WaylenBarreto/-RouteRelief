@@ -34,6 +34,7 @@ type InspectorTab = 'journeys' | 'plans' | 'response' | 'stress';
 
 export function App() {
   const [legacyMode, setLegacyMode] = useState(false);
+  const sharedScenarioIdRef = useRef<string | null>(new URLSearchParams(window.location.search).get('scenario_id'));
 
   // Datasets & manifest
   const [datasets, setDatasets] = useState<DatasetManifest[]>([]);
@@ -190,25 +191,50 @@ export function App() {
         setWeights(initW);
         setClockSec(mf.defaults.departure_sec);
 
-        const scRes = await api.createScenario({
-          dataset_id: mf.dataset_id,
-          name: `${mf.name} session`,
-          service_date: mf.service_date,
-          departure_sec: mf.defaults.departure_sec,
-          visit_duration_sec: mf.defaults.visit_duration_sec,
-          return_deadline_sec: mf.defaults.return_deadline_sec,
-          max_outbound_sec: mf.defaults.max_outbound_sec,
-          max_walk_sec: mf.defaults.max_walk_sec,
-          profile,
-          use_demand: mf.has_demand,
-        });
-        if (cancelled) return;
-        const [sc, snap] = await Promise.all([api.getScenario(scRes.scenario_id), api.getSnapshot(scRes.snapshot_id)]);
+        let sc: ScenarioData | null = null;
+        let snap: SnapshotData | null = null;
+        let baseline: SnapshotData | null = null;
+        const sharedId = sharedScenarioIdRef.current;
+        sharedScenarioIdRef.current = null;
+        if (sharedId) {
+          try {
+            const existing = await api.getScenario(sharedId);
+            if (existing.dataset_id === mf.dataset_id && existing.latest_snapshot_id) {
+              sc = existing;
+              [snap, baseline] = await Promise.all([
+                api.getSnapshot(existing.latest_snapshot_id),
+                existing.baseline_snapshot_id ? api.getSnapshot(existing.baseline_snapshot_id) : Promise.resolve(null),
+              ]);
+            }
+          } catch {
+            // If a stale dashboard handoff was opened, create a fresh scenario below.
+          }
+        }
+        if (!sc || !snap) {
+          const scRes = await api.createScenario({
+            dataset_id: mf.dataset_id,
+            name: `${mf.name} session`,
+            service_date: mf.service_date,
+            departure_sec: mf.defaults.departure_sec,
+            visit_duration_sec: mf.defaults.visit_duration_sec,
+            return_deadline_sec: mf.defaults.return_deadline_sec,
+            max_outbound_sec: mf.defaults.max_outbound_sec,
+            max_walk_sec: mf.defaults.max_walk_sec,
+            profile,
+            use_demand: mf.has_demand,
+          });
+          [sc, snap, baseline] = await Promise.all([
+            api.getScenario(scRes.scenario_id),
+            api.getSnapshot(scRes.snapshot_id),
+            api.getSnapshot(scRes.snapshot_id),
+          ]);
+        }
         if (cancelled) return;
         setScenario(sc);
-        setBaselineSnap(snap);
+        setBaselineSnap(baseline || snap);
         setDisruptedSnap(snap);
-        setPhase('baseline');
+        setRecoveredSnap(snap.phase === 'recovered' ? snap : null);
+        setPhase(snap.phase);
         // Load emergency response stations & synthetic fleet for map markers immediately
         api
           .getResponseStations(mf.dataset_id, sc.scenario_id)
