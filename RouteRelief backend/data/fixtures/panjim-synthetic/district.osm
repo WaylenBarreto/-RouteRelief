@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="RouteRelief-fixtures">
+  <node id="1" lon="73.816500" lat="15.491200">
+    <tag k="name" v="Fontainhas Square"/>
+  </node>
+  <node id="2" lon="73.816500" lat="15.488800">
+    <tag k="name" v="Campal West"/>
+  </node>
+  <node id="3" lon="73.819500" lat="15.491200">
+    <tag k="name" v="Bridge West Approach"/>
+  </node>
+  <node id="4" lon="73.819500" lat="15.488800">
+    <tag k="name" v="Miramar Junction"/>
+  </node>
+  <node id="5" lon="73.822000" lat="15.491200">
+    <tag k="name" v="Bridge East Approach"/>
+  </node>
+  <node id="6" lon="73.822000" lat="15.488800">
+    <tag k="name" v="Central School Hub"/>
+  </node>
+  <node id="7" lon="73.824500" lat="15.491200">
+    <tag k="name" v="Patto Plaza / GMC Hub"/>
+  </node>
+  <node id="8" lon="73.824500" lat="15.488800">
+    <tag k="name" v="Municipal Market"/>
+  </node>
+  <node id="9" lon="73.818000" lat="15.492600">
+    <tag k="name" v="Altinho Terrace"/>
+  </node>
+  <node id="10" lon="73.820800" lat="15.492400">
+    <tag k="name" v="Riverbank Underpass North"/>
+  </node>
+  <node id="11" lon="73.820800" lat="15.489600">
+    <tag k="name" v="Riverbank Underpass South"/>
+  </node>
+  <node id="12" lon="73.814200" lat="15.488800">
+    <tag k="name" v="Dona Paula Ferry Point"/>
+  </node>
+  <node id="13" lon="73.820800" lat="15.491200">
+    <tag k="name" v="Bridge Mid Span"/>
+  </node>
+  <node id="14" lon="73.825800" lat="15.490000">
+    <tag k="name" v="One-Way Trap Node"/>
+  </node>
+  <way id="101">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Fontainhas–Campal Rd"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="102">
+    <nd ref="1"/>
+    <nd ref="3"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Fontainhas East Rd"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="103">
+    <nd ref="2"/>
+    <nd ref="4"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Campal Promenade"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="104">
+    <nd ref="3"/>
+    <nd ref="4"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="West Creek Cross"/>
+    <tag k="lit" v="no"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="105">
+    <nd ref="3"/>
+    <nd ref="13"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Mandovi Relief Bridge"/>
+    <tag k="bridge" v="yes"/>
+    <tag k="bridge:id" v="BR-01"/>
+    <tag k="bridge:name" v="Mandovi Relief Bridge"/>
+    <tag k="layer" v="1"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="106">
+    <nd ref="13"/>
+    <nd ref="5"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Mandovi Relief Bridge"/>
+    <tag k="bridge" v="yes"/>
+    <tag k="bridge:id" v="BR-01"/>
+    <tag k="bridge:name" v="Mandovi Relief Bridge"/>
+    <tag k="layer" v="1"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="108">
+    <nd ref="10"/>
+    <nd ref="11"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Riverbank Underpass Rd"/>
+    <tag k="layer" v="0"/>
+    <tag k="routerelief:underpass" v="yes"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="109">
+    <nd ref="11"/>
+    <nd ref="6"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="South Bank Approach"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="110">
+    <nd ref="3"/>
+    <nd ref="10"/>
+    <tag k="highway" v="tertiary"/>
+    <tag k="name" v="North Bank Path"/>
+    <tag k="lit" v="unknown"/>
+    <tag k="step_free" v="unknown"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="111">
+    <nd ref="4"/>
+    <nd ref="6"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Miramar–School Causeway"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="112">
+    <nd ref="5"/>
+    <nd ref="6"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Central Link Rd"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="113">
+    <nd ref="5"/>
+    <nd ref="7"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Patto Medical Avenue"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="114">
+    <nd ref="6"/>
+    <nd ref="8"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Market Connector"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="115">
+    <nd ref="7"/>
+    <nd ref="8"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="East Spine Rd"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="116">
+    <nd ref="9"/>
+    <nd ref="1"/>
+    <tag k="highway" v="steps"/>
+    <tag k="name" v="Altinho Heritage Steps"/>
+    <tag k="lit" v="no"/>
+    <tag k="step_free" v="no"/>
+    <tag k="routerelief:suitability" v="unsuitable"/>
+  </way>
+  <way id="117">
+    <nd ref="9"/>
+    <nd ref="3"/>
+    <tag k="highway" v="tertiary"/>
+    <tag k="name" v="Altinho Lit Hill Rd"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="118">
+    <nd ref="9"/>
+    <nd ref="10"/>
+    <tag k="highway" v="footway"/>
+    <tag k="name" v="Altinho Unlit Alley"/>
+    <tag k="lit" v="no"/>
+    <tag k="step_free" v="unknown"/>
+    <tag k="routerelief:suitability" v="unsuitable"/>
+  </way>
+  <way id="119">
+    <nd ref="12"/>
+    <nd ref="2"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Dona Paula Creek Bridge"/>
+    <tag k="bridge" v="yes"/>
+    <tag k="bridge:id" v="BR-02"/>
+    <tag k="bridge:name" v="Dona Paula Creek Bridge"/>
+    <tag k="layer" v="1"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="120">
+    <nd ref="7"/>
+    <nd ref="14"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Harbour One-Way Spur"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="121">
+    <nd ref="4"/>
+    <nd ref="11"/>
+    <tag k="highway" v="service"/>
+    <tag k="name" v="Narrow Canal Lane"/>
+    <tag k="lit" v="no"/>
+    <tag k="step_free" v="unknown"/>
+    <tag k="routerelief:suitability" v="unsuitable"/>
+  </way>
+  <way id="122">
+    <nd ref="2"/>
+    <nd ref="6"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Outer Coastal Bypass"/>
+    <tag k="foot" v="no"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+    <tag k="routerelief:bus_speed_mps" v="8.0"/>
+  </way>
+</osm>

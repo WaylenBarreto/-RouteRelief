@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="RouteRelief-fixtures">
+  <node id="H1" lon="72.826000" lat="18.922000">
+    <tag k="name" v="Dock North"/>
+  </node>
+  <node id="H2" lon="72.826000" lat="18.918000">
+    <tag k="name" v="Dock South"/>
+  </node>
+  <node id="H3" lon="72.833000" lat="18.922000">
+    <tag k="name" v="East Pier Clinic"/>
+  </node>
+  <node id="H4" lon="72.833000" lat="18.918000">
+    <tag k="name" v="Harbor Market"/>
+  </node>
+  <way id="501">
+    <nd ref="H1"/>
+    <nd ref="H2"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Quay West Rd"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="502">
+    <nd ref="H1"/>
+    <nd ref="H3"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="North Dock Viaduct"/>
+    <tag k="bridge" v="yes"/>
+    <tag k="bridge:id" v="HV-01"/>
+    <tag k="bridge:name" v="North Dock Viaduct"/>
+    <tag k="layer" v="1"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="503">
+    <nd ref="H2"/>
+    <nd ref="H4"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="South Quay Causeway"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+  <way id="504">
+    <nd ref="H3"/>
+    <nd ref="H4"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="East Pier Spine"/>
+    <tag k="lit" v="yes"/>
+    <tag k="step_free" v="yes"/>
+    <tag k="routerelief:suitability" v="approved"/>
+  </way>
+</osm>

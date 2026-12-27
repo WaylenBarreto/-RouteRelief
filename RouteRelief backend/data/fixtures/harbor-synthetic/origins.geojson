@@ -1,0 +1,69 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "HZ-1",
+      "properties": {
+        "id": "HZ-1",
+        "name": "Dock North",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          72.826,
+          18.922
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "HZ-2",
+      "properties": {
+        "id": "HZ-2",
+        "name": "Dock South",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          72.826,
+          18.918
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "HZ-3",
+      "properties": {
+        "id": "HZ-3",
+        "name": "East Pier",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          72.833,
+          18.922
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "HZ-4",
+      "properties": {
+        "id": "HZ-4",
+        "name": "Harbor Market Zone",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          72.833,
+          18.918
+        ]
+      }
+    }
+  ]
+}

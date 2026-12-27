@@ -1,0 +1,27 @@
+{
+  "failures": [
+    {
+      "id": "hv-01",
+      "name": "Close North Dock Viaduct (HV-01)",
+      "description": "Blocks viaduct between Dock North and East Pier.",
+      "event": {
+        "kind": "bridge_close",
+        "target": "HV-01",
+        "modes": [
+          "walk",
+          "bus"
+        ]
+      }
+    },
+    {
+      "id": "hr1-susp",
+      "name": "Suspend Harbor Loop (HR1)",
+      "description": "Cancels Harbor Loop transit service.",
+      "event": {
+        "kind": "route_suspend",
+        "target": "HR1"
+      }
+    }
+  ],
+  "flood_presets": []
+}

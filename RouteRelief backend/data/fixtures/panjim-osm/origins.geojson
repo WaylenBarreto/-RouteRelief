@@ -1,0 +1,101 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "O-CAMP",
+      "properties": {
+        "id": "O-CAMP",
+        "name": "Campal",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.815903,
+          15.488315
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "O-CENT",
+      "properties": {
+        "id": "O-CENT",
+        "name": "18th June Rd",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.82542,
+          15.495559
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "O-FONT",
+      "properties": {
+        "id": "O-FONT",
+        "name": "Fontainhas",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.830046,
+          15.495973
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "O-PATTO",
+      "properties": {
+        "id": "O-PATTO",
+        "name": "Patto Plaza",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.83359,
+          15.493631
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "O-MALA",
+      "properties": {
+        "id": "O-MALA",
+        "name": "Mala / Ourem",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.83438,
+          15.496788
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "O-ALTI",
+      "properties": {
+        "id": "O-ALTI",
+        "name": "Altinho",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.823962,
+          15.49238
+        ]
+      }
+    }
+  ]
+}

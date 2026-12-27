@@ -1,0 +1,33 @@
+{
+  "synthetic": true,
+  "records": [
+    {
+      "origin_id": "O-PATTO",
+      "service_type": "hospital",
+      "departure_bucket_sec": 28800,
+      "passengers": 14,
+      "synthetic": true
+    },
+    {
+      "origin_id": "O-FONT",
+      "service_type": "hospital",
+      "departure_bucket_sec": 28800,
+      "passengers": 11,
+      "synthetic": true
+    },
+    {
+      "origin_id": "O-CAMP",
+      "service_type": "market",
+      "departure_bucket_sec": 28800,
+      "passengers": 10,
+      "synthetic": true
+    },
+    {
+      "origin_id": "O-MALA",
+      "service_type": "school",
+      "departure_bucket_sec": 28800,
+      "passengers": 13,
+      "synthetic": true
+    }
+  ]
+}

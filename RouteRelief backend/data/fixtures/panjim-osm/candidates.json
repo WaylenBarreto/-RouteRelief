@@ -1,0 +1,64 @@
+{
+  "candidates": [
+    {
+      "id": "OS-1",
+      "name": "Patto \u2192 Market Relief Shuttle",
+      "origin_stop_id": "S-PATTO",
+      "hub_stop_id": "S-MKT",
+      "headway_sec": 900,
+      "dwell_sec": 120,
+      "turnaround_sec": 120,
+      "depot_access_sec": 0,
+      "wheelchair_accessible": "yes",
+      "road_suitability": "approved",
+      "approved": true,
+      "notes": "Real Panjim OSM street detour north around Ourem Creek.",
+      "synthetic": true
+    },
+    {
+      "id": "OS-2",
+      "name": "Fontainhas \u2192 CMM Hospital Shuttle",
+      "origin_stop_id": "S-FONT",
+      "hub_stop_id": "S-HOSP",
+      "headway_sec": 900,
+      "dwell_sec": 120,
+      "turnaround_sec": 120,
+      "depot_access_sec": 0,
+      "wheelchair_accessible": "yes",
+      "road_suitability": "approved",
+      "approved": true,
+      "notes": "Connects east Panjim heritage quarter to hospital hub.",
+      "synthetic": true
+    },
+    {
+      "id": "OS-3",
+      "name": "Campal \u2192 Panaji Market Express",
+      "origin_stop_id": "S-CAMP",
+      "hub_stop_id": "S-MKT",
+      "headway_sec": 1080,
+      "dwell_sec": 120,
+      "turnaround_sec": 120,
+      "depot_access_sec": 0,
+      "wheelchair_accessible": "yes",
+      "road_suitability": "approved",
+      "approved": true,
+      "notes": "Bypass shuttle via DB Marg / Market corridor.",
+      "synthetic": true
+    },
+    {
+      "id": "OS-4",
+      "name": "Mala \u2192 CMM Hospital Shuttle",
+      "origin_stop_id": "S-MALA",
+      "hub_stop_id": "S-HOSP",
+      "headway_sec": 900,
+      "dwell_sec": 120,
+      "turnaround_sec": 120,
+      "depot_access_sec": 0,
+      "wheelchair_accessible": "yes",
+      "road_suitability": "approved",
+      "approved": true,
+      "notes": "Direct north-south medical link.",
+      "synthetic": true
+    }
+  ]
+}

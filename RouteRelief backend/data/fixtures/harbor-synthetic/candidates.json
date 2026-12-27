@@ -1,0 +1,19 @@
+{
+  "candidates": [
+    {
+      "id": "HSH-1",
+      "name": "South Quay \u2192 Market Shuttle",
+      "origin_stop_id": "HS-2",
+      "hub_stop_id": "HS-4",
+      "headway_sec": 900,
+      "dwell_sec": 120,
+      "turnaround_sec": 120,
+      "depot_access_sec": 0,
+      "wheelchair_accessible": "yes",
+      "road_suitability": "approved",
+      "approved": true,
+      "notes": "Alternate harbor relief shuttle.",
+      "synthetic": true
+    }
+  ]
+}

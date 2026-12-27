@@ -1,0 +1,109 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "S-FONT"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.82,
+          15.49
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "S-CAMP"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.82,
+          15.49
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "S-MIRA"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.82,
+          15.49
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "S-CENT"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.82,
+          15.49
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "S-GMC"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.82,
+          15.49
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "S-MKT"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.82,
+          15.49
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "S-DONA"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.82,
+          15.49
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "S-TRAP"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.82,
+          15.49
+        ]
+      }
+    }
+  ]
+}

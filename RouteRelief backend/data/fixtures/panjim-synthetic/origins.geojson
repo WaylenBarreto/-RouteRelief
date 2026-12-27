@@ -1,0 +1,101 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "Z-FONT",
+      "properties": {
+        "id": "Z-FONT",
+        "name": "Fontainhas",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8165,
+          15.4912
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "Z-CAMP",
+      "properties": {
+        "id": "Z-CAMP",
+        "name": "Campal",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8165,
+          15.4888
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "Z-MIRA",
+      "properties": {
+        "id": "Z-MIRA",
+        "name": "Miramar",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8195,
+          15.4888
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "Z-DONA",
+      "properties": {
+        "id": "Z-DONA",
+        "name": "Dona Paula",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8142,
+          15.4888
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "Z-ALTI",
+      "properties": {
+        "id": "Z-ALTI",
+        "name": "Altinho",
+        "step_free": "no"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.818,
+          15.4926
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "Z-PATT",
+      "properties": {
+        "id": "Z-PATT",
+        "name": "Patto East",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8245,
+          15.4912
+        ]
+      }
+    }
+  ]
+}

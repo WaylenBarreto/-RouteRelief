@@ -1,0 +1,56 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "FAC-HOSP",
+      "properties": {
+        "id": "FAC-HOSP",
+        "name": "GMC Medical Hub",
+        "service_type": "hospital",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8245,
+          15.4912
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "FAC-SCH",
+      "properties": {
+        "id": "FAC-SCH",
+        "name": "Central High School",
+        "service_type": "school",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.822,
+          15.4888
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "FAC-MKT",
+      "properties": {
+        "id": "FAC-MKT",
+        "name": "Municipal Market",
+        "service_type": "market",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8245,
+          15.4888
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "failures": [
+    {
+      "id": "br-domjoao",
+      "name": "Close Avenida Dom Jo\u00e3o de Castro Bridge (BR-DOMJOAO)",
+      "description": "Closes all carriageways of real OSM bridge Avenida Dom Jo\u00e3o de Castro Bridge.",
+      "event": {
+        "kind": "bridge_close",
+        "target": "BR-DOMJOAO",
+        "modes": [
+          "walk",
+          "bus"
+        ]
+      }
+    },
+    {
+      "id": "br-atal",
+      "name": "Close Atal Setu (BR-ATAL)",
+      "description": "Closes all carriageways of real OSM bridge Atal Setu.",
+      "event": {
+        "kind": "bridge_close",
+        "target": "BR-ATAL",
+        "modes": [
+          "walk",
+          "bus"
+        ]
+      }
+    },
+    {
+      "id": "br-dbmarg",
+      "name": "Close DB Marg Bridge (BR-DBMARG)",
+      "description": "Closes all carriageways of real OSM bridge DB Marg Bridge.",
+      "event": {
+        "kind": "bridge_close",
+        "target": "BR-DBMARG",
+        "modes": [
+          "walk",
+          "bus"
+        ]
+      }
+    },
+    {
+      "id": "br-patto",
+      "name": "Close Old Patto Bridge (BR-PATTO)",
+      "description": "Closes all carriageways of real OSM bridge Old Patto Bridge.",
+      "event": {
+        "kind": "bridge_close",
+        "target": "BR-PATTO",
+        "modes": [
+          "walk",
+          "bus"
+        ]
+      }
+    },
+    {
+      "id": "ktcl-g1",
+      "name": "Suspend KTCL Green (G1)",
+      "description": "Suspends Panaji Smart City EV Green loop.",
+      "event": {
+        "kind": "route_suspend",
+        "target": "KTCL-G1"
+      }
+    },
+    {
+      "id": "ktcl-b1",
+      "name": "Suspend KTCL Blue 451 (B1)",
+      "description": "Suspends KTCL Blue Route 451 via Old Patto Bridge.",
+      "event": {
+        "kind": "route_suspend",
+        "target": "KTCL-B1"
+      }
+    },
+    {
+      "id": "ktcl-y1",
+      "name": "Suspend KTCL Yellow (Y1)",
+      "description": "Suspends KTCL Yellow loop (Mala\u2013Hospital\u2013Miramar).",
+      "event": {
+        "kind": "route_suspend",
+        "target": "KTCL-Y1"
+      }
+    }
+  ],
+  "flood_presets": [
+    {
+      "id": "ourem-surge",
+      "name": "Ourem Creek Storm Surge (illustrative)",
+      "polygon": [
+        [
+          73.83,
+          15.4932
+        ],
+        [
+          73.8336,
+          15.4932
+        ],
+        [
+          73.8342,
+          15.4956
+        ],
+        [
+          73.8328,
+          15.4972
+        ],
+        [
+          73.8302,
+          15.4968
+        ],
+        [
+          73.8296,
+          15.4946
+        ],
+        [
+          73.83,
+          15.4932
+        ]
+      ]
+    },
+    {
+      "id": "patto-flood",
+      "name": "Fontainhas\u2013Patto Flood (illustrative)",
+      "polygon": [
+        [
+          73.8278,
+          15.493
+        ],
+        [
+          73.8318,
+          15.493
+        ],
+        [
+          73.8318,
+          15.4965
+        ],
+        [
+          73.8278,
+          15.4965
+        ],
+        [
+          73.8278,
+          15.493
+        ]
+      ]
+    }
+  ]
+}

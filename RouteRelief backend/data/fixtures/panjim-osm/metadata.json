@@ -1,0 +1,36 @@
+{
+  "name": "Panjim (Panaji) \u2022 Real OSM + KTCL EV",
+  "description": "Real OpenStreetMap Panjim city geometry (673 buildings, 952 roads, 39 bridges, water & parks) with published KTCL Panaji Smart City EV routes (G1, B1/451, Y1, O1, R1, V1). Stop-level times and demand are estimated.",
+  "is_synthetic": true,
+  "source": "OSM Overpass snapshot (ODbL) + KTCL Panaji EV route list (ktclgoa.com)",
+  "license": "ODbL 1.0 (city geometry) / Estimated stop times",
+  "attribution": "\u00a9 OpenStreetMap contributors \u00b7 KTCL Panaji EV routes (ktclgoa.com, est. stop times) \u00b7 Illustrative flood depth",
+  "default_service_date": "2027-01-12",
+  "available_dates": [
+    "2027-01-12",
+    "2027-01-13",
+    "2027-01-26"
+  ],
+  "center": [
+    73.8265,
+    15.4945
+  ],
+  "defaults": {
+    "departure_sec": 28800,
+    "visit_duration_sec": 1800,
+    "return_deadline_sec": 43200,
+    "max_outbound_sec": 3600,
+    "max_walk_sec": 420,
+    "max_buses": 3,
+    "max_drivers": 3,
+    "max_bus_hours": 16.0,
+    "bus_capacity": 20
+  },
+  "map_assets": {
+    "base_pmtiles": null,
+    "buildings_pmtiles": null,
+    "uses_fixture_tiles": false,
+    "zoom": 15.6,
+    "city_layers_url": "/city"
+  }
+}

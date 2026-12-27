@@ -1,0 +1,48 @@
+{
+  "synthetic": true,
+  "note": "Illustrative synthetic demand buckets for capacity overload demonstration only.",
+  "records": [
+    {
+      "origin_id": "Z-FONT",
+      "service_type": "hospital",
+      "departure_bucket_sec": 28800,
+      "passengers": 12,
+      "synthetic": true
+    },
+    {
+      "origin_id": "Z-CAMP",
+      "service_type": "hospital",
+      "departure_bucket_sec": 28800,
+      "passengers": 11,
+      "synthetic": true
+    },
+    {
+      "origin_id": "Z-MIRA",
+      "service_type": "school",
+      "departure_bucket_sec": 28800,
+      "passengers": 16,
+      "synthetic": true
+    },
+    {
+      "origin_id": "Z-DONA",
+      "service_type": "hospital",
+      "departure_bucket_sec": 28800,
+      "passengers": 9,
+      "synthetic": true
+    },
+    {
+      "origin_id": "Z-ALTI",
+      "service_type": "market",
+      "departure_bucket_sec": 28800,
+      "passengers": 8,
+      "synthetic": true
+    },
+    {
+      "origin_id": "Z-PATT",
+      "service_type": "market",
+      "departure_bucket_sec": 28800,
+      "passengers": 7,
+      "synthetic": true
+    }
+  ]
+}

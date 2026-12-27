@@ -1,0 +1,86 @@
+{
+  "failures": [
+    {
+      "id": "br-01",
+      "name": "Close Mandovi Relief Bridge (BR-01)",
+      "description": "Closes elevated bridge (layer 1) while keeping Riverbank Underpass (layer 0) open.",
+      "event": {
+        "kind": "bridge_close",
+        "target": "BR-01",
+        "modes": [
+          "walk",
+          "bus"
+        ]
+      }
+    },
+    {
+      "id": "r1-susp",
+      "name": "Suspend Bridge Express (R1)",
+      "description": "Suspends all scheduled trips on Route 101.",
+      "event": {
+        "kind": "route_suspend",
+        "target": "R1"
+      }
+    },
+    {
+      "id": "r2-susp",
+      "name": "Suspend South Loop (R2)",
+      "description": "Suspends all scheduled trips on Route 202.",
+      "event": {
+        "kind": "route_suspend",
+        "target": "R2"
+      }
+    },
+    {
+      "id": "br-02",
+      "name": "Close Dona Paula Bridge (BR-02)",
+      "description": "Isolates Dona Paula peninsula if unmitigated.",
+      "event": {
+        "kind": "bridge_close",
+        "target": "BR-02",
+        "modes": [
+          "walk",
+          "bus"
+        ]
+      }
+    },
+    {
+      "id": "stop-skip",
+      "name": "Skip boarding at Bridge West",
+      "description": "Closes boarding/alighting at S-BRW while allowing through-service.",
+      "event": {
+        "kind": "stop_close",
+        "target": "S-BRW",
+        "stop_mode": "skip_boarding"
+      }
+    }
+  ],
+  "flood_presets": [
+    {
+      "id": "flood-causeway",
+      "name": "Miramar\u2013School Causeway Flood",
+      "polygon": [
+        [
+          73.8201,
+          15.4884
+        ],
+        [
+          73.8214,
+          15.4884
+        ],
+        [
+          73.8214,
+          15.4893
+        ],
+        [
+          73.8201,
+          15.4893
+        ],
+        [
+          73.8201,
+          15.4884
+        ]
+      ]
+    }
+  ]
+}

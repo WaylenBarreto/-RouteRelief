@@ -1,0 +1,39 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "HF-C",
+      "properties": {
+        "id": "HF-C",
+        "name": "Port Clinic",
+        "service_type": "clinic",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          72.833,
+          18.922
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "HF-M",
+      "properties": {
+        "id": "HF-M",
+        "name": "Harbor Market",
+        "service_type": "market",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          72.833,
+          18.918
+        ]
+      }
+    }
+  ]
+}

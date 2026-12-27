@@ -1,0 +1,22 @@
+{
+  "name": "Harbor District \u2022 Alternate Fixture",
+  "description": "Second independent fixture with different IDs, coordinates, and 4\u00d72=8 denominator to verify manifest-driven dataset switching.",
+  "is_synthetic": true,
+  "source": "RouteRelief alternate fixture (backend/fixtures_builder.py)",
+  "license": "Team internal synthetic fixture",
+  "attribution": "Powered by ImmersiveMap \u00b7 \u00a9 OpenStreetMap contributors (fixture geometry is synthetic)",
+  "default_service_date": "2027-01-12",
+  "available_dates": [
+    "2027-01-12"
+  ],
+  "center": [
+    72.8295,
+    18.92
+  ],
+  "map_assets": {
+    "base_pmtiles": null,
+    "buildings_pmtiles": null,
+    "uses_fixture_tiles": false,
+    "zoom": 15
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "F-HOSP",
+      "properties": {
+        "id": "F-HOSP",
+        "name": "CMM Hospital",
+        "service_type": "hospital",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.826618,
+          15.493552
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "F-SCH",
+      "properties": {
+        "id": "F-SCH",
+        "name": "TB Cunha School",
+        "service_type": "school",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.816343,
+          15.487947
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "F-MKT",
+      "properties": {
+        "id": "F-MKT",
+        "name": "Panaji Market",
+        "service_type": "market",
+        "step_free": "yes"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.828995,
+          15.498848
+        ]
+      }
+    }
+  ]
+}

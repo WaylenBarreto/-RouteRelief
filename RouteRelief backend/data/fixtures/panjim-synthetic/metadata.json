@@ -1,0 +1,35 @@
+{
+  "name": "Panjim Vicinity \u2022 Synthetic District",
+  "description": "Synthetic OSM + GTFS district demonstrating multi-failure masking, elevated bridge over open underpass, scheduled returns, step-free/night profiles, capacity limits, and shuttle optimization.",
+  "is_synthetic": true,
+  "source": "RouteRelief synthetic generator (backend/fixtures_builder.py)",
+  "license": "Team internal synthetic fixture",
+  "attribution": "Powered by ImmersiveMap \u00b7 \u00a9 OpenStreetMap contributors (fixture geometry is synthetic)",
+  "default_service_date": "2027-01-12",
+  "available_dates": [
+    "2027-01-12",
+    "2027-01-13",
+    "2027-01-26"
+  ],
+  "center": [
+    73.82,
+    15.49
+  ],
+  "defaults": {
+    "departure_sec": 28800,
+    "visit_duration_sec": 1800,
+    "return_deadline_sec": 43200,
+    "max_outbound_sec": 3600,
+    "max_walk_sec": 480,
+    "max_buses": 3,
+    "max_drivers": 3,
+    "max_bus_hours": 16.0,
+    "bus_capacity": 20
+  },
+  "map_assets": {
+    "base_pmtiles": "/maps/base.pmtiles",
+    "buildings_pmtiles": "/maps/buildings.pmtiles",
+    "uses_fixture_tiles": true,
+    "zoom": 15
+  }
+}

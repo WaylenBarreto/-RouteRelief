@@ -1,0 +1,26 @@
+{
+  "city": "Panjim (Panaji), Goa, India",
+  "source": "OpenStreetMap Overpass API snapshot (local offline copy)",
+  "license": "ODbL 1.0",
+  "attribution": "\u00a9 OpenStreetMap contributors \u00b7 KTCL Panaji routes (ktclgoa.com), estimated stop times",
+  "center": [
+    73.8275,
+    15.4955
+  ],
+  "bounds": [
+    73.813,
+    15.485,
+    73.842,
+    15.506
+  ],
+  "counts": {
+    "buildings": 673,
+    "buildings_with_osm_height": 77,
+    "roads": 952,
+    "car_lanes": 425,
+    "bridges": 39,
+    "water_features": 30,
+    "parks": 99,
+    "landmarks": 48
+  }
+}
