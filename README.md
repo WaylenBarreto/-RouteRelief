@@ -1,4 +1,5 @@
 # RouteRelief
+<img width="1905" height="958" alt="image" src="https://github.com/user-attachments/assets/3f1fab31-7646-47f7-8a12-f42917e92341" />
 
 RouteRelief has two local applications that share one simulation backend:
 
@@ -6,7 +7,7 @@ RouteRelief has two local applications that share one simulation backend:
 - **Simulation app and API** (`backend/`): FastAPI service plus the 3D city simulation frontend.
 
 The dashboard and simulation use the same active scenario. Panjim is the default dataset and fallback. Incident effects, vehicle availability, and response outcomes are simulations for demonstration; they are not live emergency-service data.
-<img width="1905" height="958" alt="image" src="https://github.com/user-attachments/assets/3f1fab31-7646-47f7-8a12-f42917e92341" />
+
 
 
 
