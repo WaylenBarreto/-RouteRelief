@@ -2029,8 +2029,22 @@ export const CityScene3D: React.FC<Props> = ({
         }
       }
       map.addLayer(threeLayer as any);
+      map.resize();
       setMapReady(true);
     });
+
+    map.on('error', (ev) => {
+      console.warn('[RouteRelief 3D map error]', ev?.error || ev);
+    });
+
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          map.resize();
+        })
+      : null;
+    resizeObserver?.observe(el);
+    const resizeT1 = window.setTimeout(() => map.resize(), 120);
+    const resizeT2 = window.setTimeout(() => map.resize(), 600);
 
     map.on('click', (ev: maplibregl.MapMouseEvent) => {
       // 1. Check facility cluster click -> zoom in
@@ -2121,6 +2135,9 @@ export const CityScene3D: React.FC<Props> = ({
     };
 
     return () => {
+      window.clearTimeout(resizeT1);
+      window.clearTimeout(resizeT2);
+      resizeObserver?.disconnect();
       setMapReady(false);
       followCamRef.current.release(map, false);
       prevFollowPropRef.current = null;

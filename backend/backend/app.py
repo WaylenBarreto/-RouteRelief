@@ -7,14 +7,18 @@ immutable snapshots, stress isolation, and PDF/CSV/GeoJSON exports.
 """
 from __future__ import annotations
 
+import asyncio
 import heapq
 import json
+import mimetypes
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from itertools import combinations
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -120,7 +124,81 @@ def evaluate(s: Scenario, shuttles: tuple[str, ...]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Application & shared services
 # ---------------------------------------------------------------------------
-app = FastAPI(title="RouteRelief API", version="1.0.0")
+_main_loop: asyncio.AbstractEventLoop | None = None
+
+
+class _RealtimeHub:
+    """Thread-safe WebSocket broadcaster for scenario events and group chat."""
+
+    def __init__(self) -> None:
+        self.event_clients: set[WebSocket] = set()
+        self.chat_clients: dict[WebSocket, str] = {}
+
+    async def broadcast_event(self, payload: dict[str, Any]) -> None:
+        dead: list[WebSocket] = []
+        raw = json.dumps(payload)
+        for ws in list(self.event_clients):
+            try:
+                await ws.send_text(raw)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.event_clients.discard(ws)
+
+    async def broadcast_chat(self, payload: dict[str, Any], exclude: WebSocket | None = None) -> None:
+        dead: list[WebSocket] = []
+        raw = json.dumps(payload)
+        for ws in list(self.chat_clients.keys()):
+            if exclude is not None and ws is exclude:
+                continue
+            try:
+                await ws.send_text(raw)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.chat_clients.pop(ws, None)
+
+
+_hub = _RealtimeHub()
+
+
+def _notify_scenario_updated(
+    event_type: str,
+    scenario_id: str,
+    revision: int | None = None,
+    phase: str | None = None,
+    snapshot_id: str | None = None,
+) -> None:
+    """Record active scenario in SQLite and push a non-blocking WS event."""
+    storage.set_active_scenario_id(scenario_id)
+    if _main_loop is None or _main_loop.is_closed():
+        return
+    payload = {
+        "type": event_type,
+        "scenario_id": scenario_id,
+        "active_scenario_id": scenario_id,
+        "revision": revision,
+        "phase": phase,
+        "snapshot_id": snapshot_id,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        _main_loop.call_soon_threadsafe(
+            lambda p=payload: asyncio.create_task(_hub.broadcast_event(p))
+        )
+    except RuntimeError:
+        pass
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    global _main_loop
+    _main_loop = asyncio.get_running_loop()
+    yield
+    _main_loop = None
+
+
+app = FastAPI(title="RouteRelief API", version="1.0.0", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -381,6 +459,13 @@ def api_create_scenario(req: CreateScenarioRequest) -> dict[str, Any]:
     fut.result(timeout=30)
     updated_job = storage.get_job(job_id)
     updated_scn = storage.get_scenario(scenario["scenario_id"])
+    _notify_scenario_updated(
+        "scenario_created",
+        updated_scn["scenario_id"],
+        revision=updated_scn["revision"],
+        phase="baseline",
+        snapshot_id=updated_job.get("result_id"),
+    )
     return {
         "scenario_id": updated_scn["scenario_id"],
         "dataset_id": ds.dataset_id,
@@ -389,6 +474,31 @@ def api_create_scenario(req: CreateScenarioRequest) -> dict[str, Any]:
         "job": updated_job,
         "snapshot_id": updated_job.get("result_id"),
     }
+
+
+@app.get("/api/scenarios")
+def api_list_scenarios(
+    dataset_id: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    active_id = storage.get_active_scenario_id()
+    items = storage.list_scenarios(dataset_id=dataset_id, limit=limit)
+    for item in items:
+        item["is_active"] = item["scenario_id"] == active_id
+    return {"active_scenario_id": active_id, "scenarios": items}
+
+
+@app.get("/api/active-scenario")
+def api_get_active_scenario() -> dict[str, Any]:
+    active_id = storage.get_active_scenario_id()
+    if not active_id:
+        return {"active_scenario_id": None, "scenario": None}
+    try:
+        scn = storage.get_scenario(active_id)
+        scn["snapshots"] = storage.list_scenario_snapshots(active_id)
+        return {"active_scenario_id": active_id, "scenario": scn}
+    except NotFoundError:
+        return {"active_scenario_id": None, "scenario": None}
 
 
 @app.get("/api/scenarios/{scenario_id}")
@@ -473,6 +583,13 @@ def api_commit_events(scenario_id: str, req: EventsRequest) -> dict[str, Any]:
     fut = _executor.submit(_run)
     fut.result(timeout=30)
     updated_job = storage.get_job(job_id)
+    _notify_scenario_updated(
+        "scenario_updated",
+        scenario_id,
+        revision=new_rev,
+        phase="disrupted",
+        snapshot_id=updated_job.get("result_id"),
+    )
     return {
         "scenario_id": scenario_id,
         "revision": new_rev,
@@ -522,6 +639,13 @@ def api_undo_event(scenario_id: str, req: UndoRequest) -> dict[str, Any]:
     fut = _executor.submit(_run)
     fut.result(timeout=30)
     updated_job = storage.get_job(job_id)
+    _notify_scenario_updated(
+        "scenario_updated",
+        scenario_id,
+        revision=new_rev,
+        phase=phase,
+        snapshot_id=updated_job.get("result_id"),
+    )
     return {
         "scenario_id": scenario_id,
         "revision": new_rev,
@@ -550,6 +674,13 @@ def api_reset_scenario(scenario_id: str, req: ResetRequest) -> dict[str, Any]:
     fut = _executor.submit(_run)
     fut.result(timeout=30)
     updated_job = storage.get_job(job_id)
+    _notify_scenario_updated(
+        "scenario_updated",
+        scenario_id,
+        revision=new_rev,
+        phase="baseline",
+        snapshot_id=updated_job.get("result_id"),
+    )
     return {
         "scenario_id": scenario_id,
         "revision": new_rev,
@@ -657,6 +788,13 @@ def api_clear_debris(scenario_id: str, req: ClearDebrisRequest) -> dict[str, Any
     fut = _executor.submit(_run)
     fut.result(timeout=30)
     updated_job = storage.get_job(job_id)
+    _notify_scenario_updated(
+        "scenario_updated",
+        scenario_id,
+        revision=new_rev,
+        phase=phase,
+        snapshot_id=updated_job.get("result_id"),
+    )
     return {
         "scenario_id": scenario_id,
         "collapse_id": req.collapse_id,
@@ -864,6 +1002,14 @@ def api_decide_plan(plan_id: str, req: DecisionRequest) -> dict[str, Any]:
         req.notes,
         recovered_snap_id,
     )
+    if req.action == "approve" and recovered_snap_id:
+        _notify_scenario_updated(
+            "scenario_updated",
+            scn["scenario_id"],
+            revision=snap["revision"],
+            phase="recovered",
+            snapshot_id=recovered_snap_id,
+        )
     return {"decision": decision, "recovered_snapshot_id": recovered_snap_id}
 
 
@@ -1343,6 +1489,13 @@ def api_trigger_facility_incident(
     if resp_plan is not None:
         resp_plan["facilities"] = updated_facs
 
+    _notify_scenario_updated(
+        "scenario_updated",
+        scenario_id,
+        revision=new_rev,
+        phase="disrupted",
+        snapshot_id=snap["snapshot_id"],
+    )
     return {
         "scenario_id": scenario_id,
         "revision": new_rev,
@@ -1413,6 +1566,101 @@ def api_export_report(
 
 
 # ---------------------------------------------------------------------------
+# Real-time WebSockets: Scenario discovery/events & Community group chat
+# ---------------------------------------------------------------------------
+def _sanitize_text(raw: Any, max_len: int, fallback: str = "") -> str:
+    cleaned = " ".join(str(raw or "").split())
+    return cleaned[:max_len] if cleaned else fallback
+
+
+@app.websocket("/ws/events")
+async def ws_events(websocket: WebSocket) -> None:
+    """Broadcast real-time scenario creation, updates, and active scenario ID."""
+    global _main_loop
+    _main_loop = asyncio.get_running_loop()
+    await websocket.accept()
+    _hub.event_clients.add(websocket)
+    try:
+        active_id = storage.get_active_scenario_id()
+        await websocket.send_text(json.dumps({
+            "type": "connected",
+            "active_scenario_id": active_id,
+            "scenarios": storage.list_scenarios(limit=50),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }))
+        while True:
+            raw = await websocket.receive_text()
+            try:
+                data = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(data, dict) and data.get("type") == "ping":
+                await websocket.send_text(json.dumps({"type": "pong"}))
+    except WebSocketDisconnect:
+        pass
+    finally:
+        _hub.event_clients.discard(websocket)
+
+
+@app.websocket("/ws/community")
+async def ws_community(websocket: WebSocket) -> None:
+    """Multi-user community group chat room backed by SQLite history."""
+    global _main_loop
+    _main_loop = asyncio.get_running_loop()
+    sender = _sanitize_text(
+        websocket.query_params.get("display_name"),
+        max_len=40,
+        fallback="Community member",
+    )
+    await websocket.accept()
+    _hub.chat_clients[websocket] = sender
+    try:
+        history = storage.list_chat_messages(limit=100)
+        await websocket.send_text(json.dumps({
+            "type": "history",
+            "messages": history,
+            "online_count": len(_hub.chat_clients),
+        }))
+        await _hub.broadcast_chat({
+            "type": "presence",
+            "online_count": len(_hub.chat_clients),
+        })
+        while True:
+            raw = await websocket.receive_text()
+            if len(raw) > 4096:
+                continue
+            try:
+                data = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(data, dict):
+                continue
+            msg_type = data.get("type")
+            if msg_type == "typing":
+                await _hub.broadcast_chat(
+                    {"type": "typing", "sender": sender},
+                    exclude=websocket,
+                )
+            elif msg_type == "send":
+                text = _sanitize_text(data.get("text"), max_len=1000)
+                if not text:
+                    continue
+                saved = storage.save_chat_message(new_id("MSG"), sender, text)
+                await _hub.broadcast_chat({
+                    "type": "message",
+                    **saved,
+                })
+    except WebSocketDisconnect:
+        pass
+    finally:
+        _hub.chat_clients.pop(websocket, None)
+        await _hub.broadcast_chat({
+            "type": "presence",
+            "online_count": len(_hub.chat_clients),
+        })
+
+
+# ---------------------------------------------------------------------------
 # Static frontend & HTTP byte-range PMTiles serving
 # ---------------------------------------------------------------------------
 @app.get("/maps/{filename}")
@@ -1454,6 +1702,11 @@ def serve_pmtiles(filename: str, request: Request) -> Response:
             pass
     return FileResponse(target, media_type="application/octet-stream", headers={"Accept-Ranges": "bytes"})
 
+
+# Ensure ES module workers (.mjs) and WASM assets are never served as text/plain on Windows.
+mimetypes.add_type("application/javascript", ".mjs")
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("application/wasm", ".wasm")
 
 if WEB_DIST_DIR.exists():
     app.mount("/", StaticFiles(directory=WEB_DIST_DIR, html=True), name="web")

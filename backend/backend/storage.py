@@ -185,6 +185,17 @@ class Storage:
                     created_at TEXT NOT NULL,
                     FOREIGN KEY(scenario_id) REFERENCES scenarios(scenario_id)
                 );
+                CREATE TABLE IF NOT EXISTS app_meta (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS community_chat_messages (
+                    id TEXT PRIMARY KEY,
+                    sender TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -603,3 +614,111 @@ class Storage:
                     (json.dumps(pdata), prow["plan_id"]),
                 )
             return data
+
+    # -----------------------------------------------------------------------
+    # Scenario discovery, active scenario pointer & community group chat
+    # -----------------------------------------------------------------------
+    def list_scenarios(self, dataset_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """List stored scenarios with latest snapshot summary and event count."""
+        with self._lock, self._conn() as conn:
+            if dataset_id:
+                rows = conn.execute(
+                    "SELECT * FROM scenarios WHERE dataset_id=? ORDER BY created_at DESC LIMIT ?",
+                    (dataset_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM scenarios ORDER BY created_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+
+            items: list[dict[str, Any]] = []
+            for r in rows:
+                d = dict(r)
+                sid = d["scenario_id"]
+                rev = int(d["revision"])
+                ev_count_row = conn.execute(
+                    "SELECT COUNT(*) AS cnt, MAX(created_at) AS last_at FROM events WHERE scenario_id=? AND revision=?",
+                    (sid, rev),
+                ).fetchone()
+                snap_id = d.get("latest_snapshot_id") or d.get("baseline_snapshot_id")
+                snap_summary: dict[str, Any] | None = None
+                phase = "baseline"
+                if snap_id:
+                    srow = conn.execute(
+                        "SELECT phase, summary_json, created_at FROM snapshots WHERE snapshot_id=?",
+                        (snap_id,),
+                    ).fetchone()
+                    if srow:
+                        phase = srow["phase"]
+                        snap_summary = json.loads(srow["summary_json"])
+                        snap_summary["created_at"] = srow["created_at"]
+                last_updated = (
+                    (ev_count_row["last_at"] if ev_count_row else None)
+                    or (snap_summary.get("created_at") if snap_summary else None)
+                    or d["created_at"]
+                )
+                items.append({
+                    "scenario_id": sid,
+                    "dataset_id": d["dataset_id"],
+                    "name": d["name"],
+                    "service_date": d["service_date"],
+                    "profile": d["profile"],
+                    "revision": rev,
+                    "phase": phase,
+                    "baseline_snapshot_id": d.get("baseline_snapshot_id"),
+                    "latest_snapshot_id": d.get("latest_snapshot_id"),
+                    "event_count": int(ev_count_row["cnt"]) if ev_count_row else 0,
+                    "latest_summary": snap_summary,
+                    "created_at": d["created_at"],
+                    "updated_at": last_updated,
+                })
+            return items
+
+    def set_active_scenario_id(self, scenario_id: str) -> None:
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                "INSERT INTO app_meta(key, value, updated_at) VALUES('active_scenario_id', ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                (scenario_id, _now_iso()),
+            )
+
+    def get_active_scenario_id(self) -> str | None:
+        with self._lock, self._conn() as conn:
+            row = conn.execute(
+                "SELECT value FROM app_meta WHERE key='active_scenario_id'"
+            ).fetchone()
+            if row:
+                sid = str(row["value"])
+                exists = conn.execute(
+                    "SELECT 1 FROM scenarios WHERE scenario_id=?", (sid,)
+                ).fetchone()
+                if exists:
+                    return sid
+            latest = conn.execute(
+                "SELECT scenario_id FROM scenarios ORDER BY created_at DESC LIMIT 1"
+            ).fetchone()
+            return str(latest["scenario_id"]) if latest else None
+
+    def save_chat_message(
+        self,
+        msg_id: str,
+        sender: str,
+        text: str,
+        created_at: str | None = None,
+    ) -> dict[str, Any]:
+        ts = created_at or _now_iso()
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                "INSERT INTO community_chat_messages(id, sender, text, created_at) VALUES(?,?,?,?)",
+                (msg_id, sender, text, ts),
+            )
+        return {"id": msg_id, "sender": sender, "text": text, "created_at": ts}
+
+    def list_chat_messages(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, sender, text, created_at FROM community_chat_messages ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in reversed(rows)]

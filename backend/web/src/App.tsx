@@ -69,6 +69,7 @@ function getDayPhaseTime(progress: number): string {
 
 export function App() {
   const [legacyMode, setLegacyMode] = useState(false);
+  const isReadOnly = useMemo(() => new URLSearchParams(window.location.search).get('readonly') === '1', []);
   const sharedScenarioIdRef = useRef<string | null>(new URLSearchParams(window.location.search).get('scenario_id'));
 
   // Datasets & manifest
@@ -115,7 +116,7 @@ export function App() {
   const [topDown, setTopDown] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [autoStorm, setAutoStorm] = useState(true);
+  const [autoStorm, setAutoStorm] = useState(() => new URLSearchParams(window.location.search).get('readonly') !== '1');
   const userInteractedRef = useRef(false);
   const autoFiredRef = useRef(false);
 
@@ -1053,13 +1054,14 @@ export function App() {
 
   const handleSelect3DBuilding = useCallback(
     async (buildingId: string) => {
+      if (isReadOnly) return;
       await previewEarthquakeSelection([buildingId], '');
     },
-    [previewEarthquakeSelection],
+    [isReadOnly, previewEarthquakeSelection],
   );
 
   const handleCoordinatePick = async (coord: LonLat) => {
-    if (!manifest) return;
+    if (isReadOnly || !manifest) return;
     if (editMode === 'flood') {
       setDraftPolygon((prev) => [...prev, coord]);
       return;
@@ -1082,6 +1084,7 @@ export function App() {
   };
 
   const handleFeatureSelect = (kind: 'bridge' | 'link' | 'stop', target: string) => {
+    if (isReadOnly) return;
     const label = kind === 'bridge' ? manifest?.bridges.find((item) => item.id === target)?.name : kind === 'stop' ? manifest?.stops.find((item) => item.id === target)?.name : features?.features.find((item) => String(item.properties.id) === target)?.properties.name;
     if (scenario) window.localStorage.setItem('routerelief-selected-asset', JSON.stringify({ scenarioId: scenario.scenario_id, id: target, kind, name: label ?? target, at: Date.now() }));
     if (kind === 'bridge') triggerPreview({ kind: 'bridge_close', target, modes: ['walk', 'bus'] });
@@ -1096,6 +1099,7 @@ export function App() {
     const selectedKind = params.get('selected_asset_kind');
     const selectedName = params.get('selected_asset_name');
     const applySelection = (id: string, kind: string, name?: string) => {
+      if (isReadOnly) return;
       if (kind !== 'bridge' && kind !== 'segment' && kind !== 'stop' && kind !== 'route') return;
       const targetKind: 'bridge' | 'link' | 'stop' = kind === 'bridge' ? 'bridge' : kind === 'stop' ? 'stop' : 'link';
       if (kind === 'route') {
@@ -1342,34 +1346,38 @@ export function App() {
 
         {/* Compact action toolbar */}
         <div className="hud-card action-cluster">
-          <button
-            className={`hud-btn ${drawerOpen && inspectorTab === 'response' ? 'active-cyan' : ''}`}
-            onClick={() => {
-              setInspectorTab('response');
-              setDrawerOpen(true);
-            }}
-            title="Simulated Emergency Response fleet & dispatch"
-          >
-            Response{responsePlan?.missions?.length ? ` (${responsePlan.missions.length})` : ''}
-          </button>
-          <button
-            className={`hud-btn ${editMode === 'earthquake' ? 'active-red' : ''}`}
-            onClick={handleOpenEarthquake}
-            title="Interactive Rapier 3D earthquake & building collapse"
-          >
-            Earthquake
-          </button>
-          <button
-            className={`hud-btn ${autoStorm ? 'active-cyan' : ''}`}
-            onClick={() => {
-              const next = !autoStorm;
-              setAutoStorm(next);
-              if (!next) userInteractedRef.current = true;
-            }}
-            title="Automatically triggers illustrative flood & bridge disruption if none added"
-          >
-            {autoStorm ? 'Auto-Storm: ON' : 'Auto-Storm: OFF'}
-          </button>
+          {!isReadOnly && (
+            <>
+              <button
+                className={`hud-btn ${drawerOpen && inspectorTab === 'response' ? 'active-cyan' : ''}`}
+                onClick={() => {
+                  setInspectorTab('response');
+                  setDrawerOpen(true);
+                }}
+                title="Simulated Emergency Response fleet & dispatch"
+              >
+                Response{responsePlan?.missions?.length ? ` (${responsePlan.missions.length})` : ''}
+              </button>
+              <button
+                className={`hud-btn ${editMode === 'earthquake' ? 'active-red' : ''}`}
+                onClick={handleOpenEarthquake}
+                title="Interactive Rapier 3D earthquake & building collapse"
+              >
+                Earthquake
+              </button>
+              <button
+                className={`hud-btn ${autoStorm ? 'active-cyan' : ''}`}
+                onClick={() => {
+                  const next = !autoStorm;
+                  setAutoStorm(next);
+                  if (!next) userInteractedRef.current = true;
+                }}
+                title="Automatically triggers illustrative flood & bridge disruption if none added"
+              >
+                {autoStorm ? 'Auto-Storm: ON' : 'Auto-Storm: OFF'}
+              </button>
+            </>
+          )}
           <button className={`hud-btn ${followBus ? 'active-cyan' : ''}`} onClick={() => setFollowBus((v) => !v)}>
             {followBus ? 'Following Bus' : 'Follow Bus'}
           </button>
@@ -1381,28 +1389,32 @@ export function App() {
           <button className="hud-btn" onClick={() => setViewMode((v) => (v === '3d' ? '2d' : '3d'))}>
             {viewMode === '3d' ? '2D View' : '3D City'}
           </button>
-          <button className={`hud-btn ${controlsOpen ? 'active-cyan' : ''}`} onClick={() => setControlsOpen((v) => !v)}>
-            Controls
-          </button>
-          <button className={`hud-btn ${drawerOpen ? 'active-cyan' : ''}`} onClick={() => setDrawerOpen((v) => !v)}>
-            Inspector
-          </button>
-          <button className="hud-btn subtle" onClick={() => setLegacyMode(true)}>
-            M0
-          </button>
-          <button className="hud-btn" onClick={() => {
-            const target = new URL(import.meta.env.VITE_DASHBOARD_URL?.trim() || 'http://127.0.0.1:5173/');
-            if (scenario?.scenario_id) target.searchParams.set('scenario_id', scenario.scenario_id);
-            try {
-              const selected = JSON.parse(window.localStorage.getItem('routerelief-selected-asset') || 'null') as { scenarioId?: string; id?: string; kind?: string; name?: string } | null;
-              if (selected && selected.scenarioId === scenario?.scenario_id && selected.id && selected.kind) {
-                target.searchParams.set('selected_asset_id', selected.id);
-                target.searchParams.set('selected_asset_kind', selected.kind);
-                if (selected.name) target.searchParams.set('selected_asset_name', selected.name);
-              }
-            } catch { /* The scenario link still works if saved selection data is malformed. */ }
-            window.open(target.toString(), '_blank', 'noopener,noreferrer');
-          }} title="Open this scenario in the operations dashboard">Dashboard</button>
+          {!isReadOnly && (
+            <>
+              <button className={`hud-btn ${controlsOpen ? 'active-cyan' : ''}`} onClick={() => setControlsOpen((v) => !v)}>
+                Controls
+              </button>
+              <button className={`hud-btn ${drawerOpen ? 'active-cyan' : ''}`} onClick={() => setDrawerOpen((v) => !v)}>
+                Inspector
+              </button>
+              <button className="hud-btn subtle" onClick={() => setLegacyMode(true)}>
+                M0
+              </button>
+              <button className="hud-btn" onClick={() => {
+                const target = new URL(import.meta.env.VITE_DASHBOARD_URL?.trim() || 'http://127.0.0.1:5173/');
+                if (scenario?.scenario_id) target.searchParams.set('scenario_id', scenario.scenario_id);
+                try {
+                  const selected = JSON.parse(window.localStorage.getItem('routerelief-selected-asset') || 'null') as { scenarioId?: string; id?: string; kind?: string; name?: string } | null;
+                  if (selected && selected.scenarioId === scenario?.scenario_id && selected.id && selected.kind) {
+                    target.searchParams.set('selected_asset_id', selected.id);
+                    target.searchParams.set('selected_asset_kind', selected.kind);
+                    if (selected.name) target.searchParams.set('selected_asset_name', selected.name);
+                  }
+                } catch { /* The scenario link still works if saved selection data is malformed. */ }
+                window.open(target.toString(), '_blank', 'noopener,noreferrer');
+              }} title="Open this scenario in the operations dashboard">Dashboard</button>
+            </>
+          )}
         </div>
       </header>
 
@@ -1417,7 +1429,7 @@ export function App() {
       )}
 
       {/* COLLAPSIBLE FLOATING LEFT CONTROL PANEL */}
-      {controlsOpen && (
+      {!isReadOnly && controlsOpen && (
         <aside className="hud-panel hud-left">
           <div className="panel-scroll">
             <div className="hud-section">
@@ -1710,7 +1722,7 @@ export function App() {
       )}
 
       {/* COLLAPSIBLE FLOATING RIGHT INSPECTOR PANEL */}
-      {drawerOpen && (
+      {!isReadOnly && drawerOpen && (
         <aside className="hud-panel hud-right">
           <div className="hud-tabs">
             <button className={inspectorTab === 'response' ? 'hud-tab active' : 'hud-tab'} onClick={() => setInspectorTab('response')}>
@@ -1984,7 +1996,7 @@ export function App() {
       )}
 
       {/* FLOATING FACILITY LEGEND, FILTERS & CLICK-TO-FOCUS DETAILS */}
-      {viewMode === '3d' && facilities.length > 0 && (
+      {!isReadOnly && viewMode === '3d' && facilities.length > 0 && (
         <FacilityPanel
           facilities={facilities}
           visibleCategories={visibleFacilityCategories}
@@ -2103,7 +2115,7 @@ export function App() {
       )}
 
       {/* FLOATING INTERACTIVE ROUTE COMPARISON PANEL */}
-      {viewMode === '3d' && diversionComparison && !followVehicleId && (
+      {!isReadOnly && viewMode === '3d' && diversionComparison && !followVehicleId && (
         <RouteComparisonPanel
           data={diversionComparison}
           focusMode={routeFocusMode}

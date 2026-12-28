@@ -246,8 +246,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .hud-toast .hud-x { pointer-events: auto; }
 .hud-toast.toast-err { border-color: var(--red); color: #ff8c8c; background: rgba(45, 10, 14, 0.90); }
-.hud-topbar { flex-wrap: nowrap !important; gap: 6px !important; }
-.action-cluster .hud-btn { padding: 5px 8px; font-size: 11px; }
+.hud-topbar { flex-wrap: wrap !important; gap: 6px !important; align-items: center; }
+.action-cluster { flex-wrap: wrap; max-width: 100%; }
+.action-cluster .hud-btn { padding: 5px 9px; font-size: 11px; white-space: nowrap; }
 .brand-chip { gap: 8px; padding: 7px 10px; }
 .hazard-badge { font-size: 9.5px; padding: 3px 7px; white-space: nowrap; }
 

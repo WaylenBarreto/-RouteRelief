@@ -446,6 +446,16 @@ class TestM4M5M6RecoveryAPIAndReports(unittest.TestCase):
             s2 = Storage(db, snaps)
             self.assertEqual(s2.get_job(jid)["status"], "interrupted")
 
+    def test_mjs_worker_served_with_javascript_mime_type(self):
+        client = TestClient(app)
+        res = client.get("/assets/maplibre-gl-worker.mjs")
+        self.assertEqual(res.status_code, 200)
+        ctype = res.headers.get("content-type", "").lower()
+        self.assertTrue(
+            "javascript" in ctype,
+            f"Expected JavaScript MIME type for .mjs worker, got '{ctype}'",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

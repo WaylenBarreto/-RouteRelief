@@ -1,0 +1,15 @@
+# Local dependencies and build artifacts (untracked leftovers)
+/node_modules/
+/dist/
+/tsconfig.tsbuildinfo
+
+# Old local backend runtime folder (.venv + derived datasets)
+/RouteRelief backend/
+
+# Python runtime caches & environments
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
