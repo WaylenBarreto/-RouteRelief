@@ -59,6 +59,7 @@ interface Props {
   clockSec: number;
   followBus: boolean;
   topDown: boolean;
+  dayProgress: number;
   onSelectFeature: (kind: 'bridge' | 'link' | 'stop', target: string) => void;
   onMapClickCoord: (coord: LonLat) => void;
   onSelectBuilding?: (buildingId: string) => void;
@@ -209,6 +210,135 @@ const CAR_COLORS = [
   0x64748b, // gunmetal
 ];
 
+interface DayPalette {
+  background: string;
+  parks: string;
+  parksOutline: string;
+  water: string;
+  waterGlow: string;
+  minorRoad: string;
+  majorRoadGlow: string;
+  majorRoad: string;
+  bridge: string;
+  fallbackRoad: string;
+  buildings: [string, string, string, string];
+  majorRoadGlowOpacity: number;
+}
+
+const DAY_PALETTE_STOPS: { at: number; palette: DayPalette }[] = [
+  {
+    at: 0,
+    palette: {
+      background: '#dcebf1',
+      parks: '#b7d4b5',
+      parksOutline: '#789c76',
+      water: '#acd5e5',
+      waterGlow: '#6aaec8',
+      minorRoad: '#9aabb0',
+      majorRoadGlow: '#587e8c',
+      majorRoad: '#718890',
+      bridge: '#28718e',
+      fallbackRoad: '#718890',
+      buildings: ['#f0eee6', '#dfe1d7', '#cbd5cf', '#b8c8c3'],
+      majorRoadGlowOpacity: 0.12,
+    },
+  },
+  {
+    at: 35,
+    palette: {
+      background: '#f0dfc8',
+      parks: '#c6d1a9',
+      parksOutline: '#9b9b70',
+      water: '#b6d5dc',
+      waterGlow: '#80b3bf',
+      minorRoad: '#a99d8d',
+      majorRoadGlow: '#88796b',
+      majorRoad: '#817970',
+      bridge: '#39798b',
+      fallbackRoad: '#817970',
+      buildings: ['#f1e7d5', '#e3d8c6', '#d3cbbb', '#c3c4b8'],
+      majorRoadGlowOpacity: 0.1,
+    },
+  },
+  {
+    at: 68,
+    palette: {
+      background: '#777d8e',
+      parks: '#536958',
+      parksOutline: '#829080',
+      water: '#527b8b',
+      waterGlow: '#78a8b8',
+      minorRoad: '#687782',
+      majorRoadGlow: '#617b88',
+      majorRoad: '#82939b',
+      bridge: '#80afc0',
+      fallbackRoad: '#82939b',
+      buildings: ['#8c9295', '#7d888d', '#6c7a82', '#5b6d77'],
+      majorRoadGlowOpacity: 0.24,
+    },
+  },
+  {
+    at: 100,
+    palette: {
+      background: '#061018',
+      parks: '#0d2925',
+      parksOutline: '#1f5e52',
+      water: '#0a293d',
+      waterGlow: '#2c88b3',
+      minorRoad: '#214254',
+      majorRoadGlow: '#164d63',
+      majorRoad: '#36657d',
+      bridge: '#62a4c4',
+      fallbackRoad: '#2c5b69',
+      buildings: ['#10202b', '#183242', '#22475e', '#2f617f'],
+      majorRoadGlowOpacity: 0.45,
+    },
+  },
+];
+
+function blendHexColor(from: string, to: string, amount: number): string {
+  const channel = (offset: number) => {
+    const start = Number.parseInt(from.slice(offset, offset + 2), 16);
+    const end = Number.parseInt(to.slice(offset, offset + 2), 16);
+    return Math.round(start + (end - start) * amount).toString(16).padStart(2, '0');
+  };
+  return `#${channel(1)}${channel(3)}${channel(5)}`;
+}
+
+function getDayPalette(progress: number): DayPalette {
+  const value = Math.max(0, Math.min(100, progress));
+  const stopIndex = DAY_PALETTE_STOPS.findIndex((stop, index) => (
+    index < DAY_PALETTE_STOPS.length - 1 && value <= DAY_PALETTE_STOPS[index + 1].at
+  ));
+  const left = DAY_PALETTE_STOPS[Math.max(0, stopIndex)];
+  const right = DAY_PALETTE_STOPS[Math.min(DAY_PALETTE_STOPS.length - 1, Math.max(0, stopIndex) + 1)];
+  const amount = (value - left.at) / (right.at - left.at);
+  const color = (key: Exclude<keyof DayPalette, 'buildings' | 'majorRoadGlowOpacity'>) =>
+    blendHexColor(left.palette[key], right.palette[key], amount);
+
+  return {
+    background: color('background'),
+    parks: color('parks'),
+    parksOutline: color('parksOutline'),
+    water: color('water'),
+    waterGlow: color('waterGlow'),
+    minorRoad: color('minorRoad'),
+    majorRoadGlow: color('majorRoadGlow'),
+    majorRoad: color('majorRoad'),
+    bridge: color('bridge'),
+    fallbackRoad: color('fallbackRoad'),
+    buildings: [
+      blendHexColor(left.palette.buildings[0], right.palette.buildings[0], amount),
+      blendHexColor(left.palette.buildings[1], right.palette.buildings[1], amount),
+      blendHexColor(left.palette.buildings[2], right.palette.buildings[2], amount),
+      blendHexColor(left.palette.buildings[3], right.palette.buildings[3], amount),
+    ],
+    majorRoadGlowOpacity:
+      left.palette.majorRoadGlowOpacity +
+      (right.palette.majorRoadGlowOpacity - left.palette.majorRoadGlowOpacity) * amount,
+  };
+}
+
 export const CityScene3D: React.FC<Props> = ({
   manifest,
   features,
@@ -224,6 +354,7 @@ export const CityScene3D: React.FC<Props> = ({
   clockSec,
   followBus,
   topDown,
+  dayProgress,
   onSelectFeature,
   onMapClickCoord,
   onSelectBuilding,
@@ -238,6 +369,8 @@ export const CityScene3D: React.FC<Props> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const dayProgressRef = useRef(dayProgress);
+  dayProgressRef.current = dayProgress;
   const [mapReady, setMapReady] = useState(false);
   const [blockedCallout, setBlockedCallout] = useState<{ x: number; y: number; text: string } | null>(null);
   const [busCallout, setBusCallout] = useState<{ x: number; y: number; label: string; color: string } | null>(null);
@@ -581,11 +714,12 @@ export const CityScene3D: React.FC<Props> = ({
     const el = containerRef.current;
     if (!el) return;
 
+    const initialPalette = getDayPalette(dayProgressRef.current);
     let map: maplibregl.Map;
     try {
       const style: maplibregl.StyleSpecification = {
         version: 8,
-        name: 'RouteRelief Dark Cinematic',
+        name: 'RouteRelief Day Cycle',
         sources: {
           ...(hasCityLayers
             ? {
@@ -606,13 +740,13 @@ export const CityScene3D: React.FC<Props> = ({
           rr_pois: { type: 'geojson', data: EMPTY_FC as any },
         },
         layers: [
-          { id: 'bg', type: 'background', paint: { 'background-color': '#061018' } },
+          { id: 'bg', type: 'background', paint: { 'background-color': initialPalette.background } },
           ...(hasCityLayers
             ? ([
-                { id: 'parks-fill', type: 'fill', source: 'city_parks', paint: { 'fill-color': '#0d2925', 'fill-opacity': 0.88 } },
-                { id: 'parks-outline', type: 'line', source: 'city_parks', paint: { 'line-color': '#1f5e52', 'line-width': 1, 'line-opacity': 0.55 } },
-                { id: 'water-fill', type: 'fill', source: 'city_water', paint: { 'fill-color': '#0a293d', 'fill-opacity': 0.96 } },
-                { id: 'water-glow', type: 'line', source: 'city_water', paint: { 'line-color': '#2c88b3', 'line-width': 2.5, 'line-opacity': 0.65 } },
+                { id: 'parks-fill', type: 'fill', source: 'city_parks', paint: { 'fill-color': initialPalette.parks, 'fill-opacity': 0.88 } },
+                { id: 'parks-outline', type: 'line', source: 'city_parks', paint: { 'line-color': initialPalette.parksOutline, 'line-width': 1, 'line-opacity': 0.55 } },
+                { id: 'water-fill', type: 'fill', source: 'city_water', paint: { 'fill-color': initialPalette.water, 'fill-opacity': 0.96 } },
+                { id: 'water-glow', type: 'line', source: 'city_water', paint: { 'line-color': initialPalette.waterGlow, 'line-width': 2.5, 'line-opacity': 0.65 } },
                 // Open ALL possible roads visibly with subtle illuminated teal/cyan network glow!
                 {
                   id: 'roads-minor',
@@ -620,7 +754,7 @@ export const CityScene3D: React.FC<Props> = ({
                   source: 'city_roads',
                   filter: ['!', ['in', ['get', 'highway'], ['literal', ['trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link']]]],
                   layout: { 'line-cap': 'round', 'line-join': 'round' },
-                  paint: { 'line-color': '#214254', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.2, 16, 4.4] },
+                  paint: { 'line-color': initialPalette.minorRoad, 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.2, 16, 4.4] },
                 },
                 {
                   id: 'roads-major-glow',
@@ -628,7 +762,7 @@ export const CityScene3D: React.FC<Props> = ({
                   source: 'city_roads',
                   filter: ['in', ['get', 'highway'], ['literal', ['trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link']]],
                   layout: { 'line-cap': 'round', 'line-join': 'round' },
-                  paint: { 'line-color': '#164d63', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 6.0, 16, 16.0], 'line-blur': 4, 'line-opacity': 0.45 },
+                  paint: { 'line-color': initialPalette.majorRoadGlow, 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 6.0, 16, 16.0], 'line-blur': 4, 'line-opacity': initialPalette.majorRoadGlowOpacity },
                 },
                 {
                   id: 'roads-major',
@@ -636,7 +770,7 @@ export const CityScene3D: React.FC<Props> = ({
                   source: 'city_roads',
                   filter: ['in', ['get', 'highway'], ['literal', ['trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link']]],
                   layout: { 'line-cap': 'round', 'line-join': 'round' },
-                  paint: { 'line-color': '#36657d', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 2.8, 16, 9.5] },
+                  paint: { 'line-color': initialPalette.majorRoad, 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 2.8, 16, 9.5] },
                 },
                 {
                   id: 'roads-bridges',
@@ -644,14 +778,14 @@ export const CityScene3D: React.FC<Props> = ({
                   source: 'city_roads',
                   filter: ['==', ['get', 'bridge'], true],
                   layout: { 'line-cap': 'round', 'line-join': 'round' },
-                  paint: { 'line-color': '#62a4c4', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 3.6, 16, 11.5] },
+                  paint: { 'line-color': initialPalette.bridge, 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 3.6, 16, 11.5] },
                 },
                 {
                   id: 'buildings-3d',
                   type: 'fill-extrusion',
                   source: 'city_buildings',
                   paint: {
-                    'fill-extrusion-color': ['interpolate', ['linear'], ['get', 'height'], 0, '#10202b', 12, '#183242', 24, '#22475e', 40, '#2f617f'],
+                    'fill-extrusion-color': ['interpolate', ['linear'], ['get', 'height'], 0, initialPalette.buildings[0], 12, initialPalette.buildings[1], 24, initialPalette.buildings[2], 40, initialPalette.buildings[3]],
                     'fill-extrusion-height': ['get', 'height'],
                     'fill-extrusion-base': ['get', 'min_height'],
                     'fill-extrusion-opacity': 0.92,
@@ -660,7 +794,7 @@ export const CityScene3D: React.FC<Props> = ({
                 },
               ] as maplibregl.LayerSpecification[])
             : ([
-                { id: 'rr-roads-base', type: 'line', source: 'rr_roads', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2c5b69', 'line-width': 5 } },
+                { id: 'rr-roads-base', type: 'line', source: 'rr_roads', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': initialPalette.fallbackRoad, 'line-width': 5 } },
               ] as maplibregl.LayerSpecification[])),
           { id: 'rr-draft-fill', type: 'fill', source: 'rr_draft', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#2ca8ff', 'fill-opacity': 0.25 } },
           { id: 'rr-draft-line', type: 'line', source: 'rr_draft', paint: { 'line-color': '#6ad0ff', 'line-width': 2.5, 'line-dasharray': [2, 2] } },
@@ -1261,6 +1395,44 @@ export const CityScene3D: React.FC<Props> = ({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
+
+    const palette = getDayPalette(dayProgress);
+    map.setPaintProperty('bg', 'background-color', palette.background);
+    if (hasCityLayers) {
+      map.setPaintProperty('parks-fill', 'fill-color', palette.parks);
+      map.setPaintProperty('parks-outline', 'line-color', palette.parksOutline);
+      map.setPaintProperty('water-fill', 'fill-color', palette.water);
+      map.setPaintProperty('water-glow', 'line-color', palette.waterGlow);
+      map.setPaintProperty('roads-minor', 'line-color', palette.minorRoad);
+      map.setPaintProperty('roads-major-glow', 'line-color', palette.majorRoadGlow);
+      map.setPaintProperty('roads-major-glow', 'line-opacity', palette.majorRoadGlowOpacity);
+      map.setPaintProperty('roads-major', 'line-color', palette.majorRoad);
+      map.setPaintProperty('roads-bridges', 'line-color', palette.bridge);
+      map.setPaintProperty(
+        'buildings-3d',
+        'fill-extrusion-color',
+        [
+          'interpolate',
+          ['linear'],
+          ['get', 'height'],
+          0,
+          palette.buildings[0],
+          12,
+          palette.buildings[1],
+          24,
+          palette.buildings[2],
+          40,
+          palette.buildings[3],
+        ],
+      );
+    } else {
+      map.setPaintProperty('rr-roads-base', 'line-color', palette.fallbackRoad);
+    }
+  }, [dayProgress, mapReady, hasCityLayers]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
     const setSrc = (id: string, data: any) => {
       const src = map.getSource(id) as maplibregl.GeoJSONSource | undefined;
       if (src) src.setData(data);
@@ -1434,7 +1606,7 @@ export const CityScene3D: React.FC<Props> = ({
   return (
     <div className="city3d-wrap">
       <div ref={containerRef} className={`city3d-canvas ${editMode === 'flood' ? 'cursor-crosshair' : ''}`} />
-      <div className="city3d-vignette" />
+      <div className="city3d-vignette" style={{ opacity: dayProgress / 100 }} />
       {blockedCallout && (
         <div
           className="callout-blocked"

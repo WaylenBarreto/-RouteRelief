@@ -32,6 +32,28 @@ import type { ResponseOverlays, ResponsePlanData } from './simulation/response/t
 type EditMode = 'inspect' | 'flood' | 'transit' | 'presets' | 'earthquake';
 type InspectorTab = 'journeys' | 'plans' | 'response' | 'stress';
 
+function getCurrentDayProgress(): number {
+  const now = new Date();
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const dayStart = 6 * 60;
+  const nightStart = 23 * 60;
+
+  if (minutes < dayStart || minutes >= nightStart) return 100;
+  return Math.round(((minutes - dayStart) / (nightStart - dayStart)) * 100);
+}
+
+function getDayPhaseLabel(progress: number): string {
+  if (progress < 35) return 'Day';
+  if (progress < 55) return 'Afternoon';
+  if (progress < 78) return 'Evening';
+  return 'Night';
+}
+
+function getDayPhaseTime(progress: number): string {
+  const hour = 6 + Math.round((progress / 100) * 17);
+  return `${String(hour).padStart(2, '0')}:00`;
+}
+
 export function App() {
   const [legacyMode, setLegacyMode] = useState(false);
   const sharedScenarioIdRef = useRef<string | null>(new URLSearchParams(window.location.search).get('scenario_id'));
@@ -75,6 +97,7 @@ export function App() {
 
   // Floating HUD & camera state
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+  const [dayProgress, setDayProgress] = useState(getCurrentDayProgress);
   const [followBus, setFollowBus] = useState(false);
   const [topDown, setTopDown] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
@@ -1031,6 +1054,7 @@ export function App() {
                 clockSec={clockSec}
                 followBus={followBus}
                 topDown={topDown}
+                dayProgress={dayProgress}
                 onSelectFeature={handleFeatureSelect}
                 onMapClickCoord={handleCoordinatePick}
                 onSelectBuilding={handleSelect3DBuilding}
@@ -1698,6 +1722,22 @@ export function App() {
           <option value={10}>10×</option>
           <option value={60}>60×</option>
         </select>
+        {viewMode === '3d' && (
+          <label className="hud-daylight-control">
+            <span>Daylight</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={dayProgress}
+              onChange={(e) => setDayProgress(Number(e.target.value))}
+              aria-label="Time of day"
+              aria-valuetext={`${getDayPhaseLabel(dayProgress)}, ${getDayPhaseTime(dayProgress)}`}
+            />
+            <output>{getDayPhaseLabel(dayProgress)} · {getDayPhaseTime(dayProgress)}</output>
+          </label>
+        )}
         <div className="hud-legend">
           <span className="lg-g">● Active</span>
           <span className="lg-r">● Blocked</span>

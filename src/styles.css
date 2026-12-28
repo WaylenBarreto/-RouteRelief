@@ -215,3 +215,40 @@
 @media(max-width:950px){.network-page .network-layout{grid-template-columns:1fr}.network-sidebar{grid-template-columns:1fr 1fr;align-items:start}.network-page .map-large{height:480px;min-height:420px}}
 @media(max-width:700px){.network-sidebar{grid-template-columns:1fr}.network-page .layer-panel{display:block}.network-page .map-large{height:400px;min-height:360px}.network-page .asset-detail{position:static;width:100%;margin-top:10px}.map-popup{left:12px;right:12px;max-width:none;top:54px}}
 @media(prefers-reduced-motion:reduce){.network-asset-chip{transition:none}}
+
+.theme-toggle{height:34px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--ink);font:700 11px var(--text);cursor:pointer;white-space:nowrap}
+.theme-toggle:hover{background:var(--sidewalk)}
+.app-shell[data-dashboard-theme="dark"]{--cream:#12171c;--sidewalk:#252e37;--lawn:#8eb879;--lawn-deep:#3e754b;--roof:#e47b63;--sky:#83addb;--sold:#e7c96a;--asphalt:#0d1217;--ink:#e7edf3;--muted:#a3aeb9;--line:#39434e;--white:#1e252d;--border:#39434e;--shadow:0 12px 35px rgba(0,0,0,.28);color-scheme:dark;background:#12171c;color:#e7edf3;min-height:100vh}
+.app-shell[data-dashboard-theme="dark"] .sidebar{background:#171d23}
+.app-shell[data-dashboard-theme="dark"] .topbar,.app-shell[data-dashboard-theme="dark"] .taskbar-dock{background:rgba(18,23,28,.96)}
+.app-shell[data-dashboard-theme="dark"] .pill-taskbar{background:#1e252d;border-color:#39434e}
+.app-shell[data-dashboard-theme="dark"] .crumb,.app-shell[data-dashboard-theme="dark"] .nav-label,.app-shell[data-dashboard-theme="dark"] .eyebrow,.app-shell[data-dashboard-theme="dark"] .sub-label{color:#aeb9c4}
+.app-shell[data-dashboard-theme="dark"] .crumb svg{color:#8e9aa6}
+.app-shell[data-dashboard-theme="dark"] .dashboard-brand small,.app-shell[data-dashboard-theme="dark"] .welcome-row p,.app-shell[data-dashboard-theme="dark"] .page-heading p{color:#b4bec8}
+.app-shell[data-dashboard-theme="dark"] .task-pill{color:#c3ccd5}
+.app-shell[data-dashboard-theme="dark"] .task-pill:hover{background:#303943;color:#fff}
+.app-shell[data-dashboard-theme="dark"] .task-group.expanded>.task-pill{background:#29352a;color:#c5dfb8}
+.app-shell[data-dashboard-theme="dark"] .task-menu button{color:#d5dde5}
+.app-shell[data-dashboard-theme="dark"] .task-menu button:hover,.app-shell[data-dashboard-theme="dark"] .task-menu button.current{background:#29352a;color:#c5dfb8}
+.app-shell[data-dashboard-theme="dark"] .text-link,.app-shell[data-dashboard-theme="dark"] .map-instructions button,.app-shell[data-dashboard-theme="dark"] .result-inline button{color:#a5d18f}
+.app-shell[data-dashboard-theme="dark"] .text-link:hover{color:#c4e6b2}
+.app-shell[data-dashboard-theme="dark"] .layer-row,.app-shell[data-dashboard-theme="dark"] .network-affected-head{color:#c3ccd5}
+.app-shell[data-dashboard-theme="dark"] .network-affected-head small{color:#aeb9c4}
+.app-shell[data-dashboard-theme="dark"] .icon-button{color:#d5dde5}
+.app-shell[data-dashboard-theme="dark"] .icon-button:hover{background:#303943;color:#fff}
+.app-shell[data-dashboard-theme="dark"] .status-pill{color:#b4cfaa}
+.app-shell[data-dashboard-theme="dark"] .top-sample{background:#343b32;color:#d4dfca}
+.app-shell[data-dashboard-theme="dark"] .scenario-strip{background:#222d25;border-color:#3a4b3b}
+.app-shell[data-dashboard-theme="dark"] .scenario-strip small,.app-shell[data-dashboard-theme="dark"] .metric-card>small{color:#a7b2bc}
+.app-shell[data-dashboard-theme="dark"] .incident-copy small,.app-shell[data-dashboard-theme="dark"] .activity-item small,.app-shell[data-dashboard-theme="dark"] .activity-item time,.app-shell[data-dashboard-theme="dark"] .neighbour-row small,.app-shell[data-dashboard-theme="dark"] .rank-row small,.app-shell[data-dashboard-theme="dark"] .resilience-stats small,.app-shell[data-dashboard-theme="dark"] .network-kpis small,.app-shell[data-dashboard-theme="dark"] .network-asset-chip small{color:#aeb9c4}
+.app-shell[data-dashboard-theme="dark"] .field-label{color:#c1cad2}
+.app-shell[data-dashboard-theme="dark"] .field-label input,.app-shell[data-dashboard-theme="dark"] .field-label select,.app-shell[data-dashboard-theme="dark"] .field-label textarea{background:#151b21;border-color:#404b56;color:#e7edf3}
+.app-shell[data-dashboard-theme="dark"] .button-outline{background:#202830;border-color:#4a5662;color:#e7edf3}
+.app-shell[data-dashboard-theme="dark"] .button-dark{background:#343e48;color:#fff}
+.app-shell[data-dashboard-theme="dark"] .button-small{background:#29352a;color:#c5dfb8}
+.app-shell[data-dashboard-theme="dark"] .small-status{background:#29352a;color:#c5dfb8}
+.app-shell[data-dashboard-theme="dark"] .app-footer{color:#a3aeb9;border-color:#39434e}
+.app-shell[data-dashboard-theme="dark"] .footer-dot{color:#8e9aa6}
+.app-shell[data-dashboard-theme="dark"] .maplibregl-canvas{filter:brightness(.76) saturate(.82);transition:filter .18s ease}
+.app-shell[data-dashboard-theme="dark"] .map-popup{background:#1e252d;color:#e7edf3;border-color:#39434e}
+@media(max-width:700px){.theme-toggle span{display:none}}

@@ -12,7 +12,7 @@ import {
   Activity, AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, Bell,
   Bike, Bus, Check, ChevronDown, ChevronRight, CircleHelp, Clock3, CloudRain, Download, FileText,
   GitCompareArrows, Hospital, Layers3, Map as MapIcon, MapPin, Menu, Minus, Navigation, Plus,
-  Route, Search, Settings, Shield, SlidersHorizontal, TrainFront, Trash2, Undo2, Users, X, Zap, GripVertical, MoveUp, MoveDown
+  Moon, Route, Search, Shield, SlidersHorizontal, Sun, TrainFront, Trash2, Undo2, Users, X, Zap, GripVertical, MoveUp, MoveDown
 } from 'lucide-react';
 
 type Page = 'landing'|'home'|'network'|'simulator'|'impact'|'journey'|'recovery'|'compare'|'stress'|'intelligence'|'reports'|'data'|'settings';
@@ -300,6 +300,8 @@ function MapPanel(props: {large?:boolean;layers?:boolean;onSelect?:(name:string)
 
 export default function App(){
   const [page,setPage]=useState<Page>('landing'); const [scenario,setScenario]=useState('Bridge 04 failure');
+  const [dashboardTheme,setDashboardTheme]=useState<'light'|'dark'>(()=>window.localStorage.getItem('routerelief-dashboard-theme')==='dark'?'dark':'light');
+  useEffect(()=>{window.localStorage.setItem('routerelief-dashboard-theme',dashboardTheme)},[dashboardTheme]);
   const [ran,setRan]=useState(false); const [plans,setPlans]=useState(false); const [notice,setNotice]=useState(''); const [undoAction,setUndoAction]=useState<null|(()=>void)>(null); const toastTimer=useRef<number|undefined>(undefined); const [selectedAsset,setSelectedAsset]=useState('');
   const [resources,setResources]=useState({buses:12,drivers:18,capacity:42,distance:8,hours:10,walk:600});
   const [failure,setFailure]=useState('Bridge failure'); const [severity,setSeverity]=useState('Major');
@@ -407,10 +409,42 @@ export default function App(){
   const spotlight=(e:React.PointerEvent<HTMLDivElement>)=>{const panel=(e.target as HTMLElement).closest<HTMLElement>('[data-spotlight]');if(!panel)return;const r=panel.getBoundingClientRect();panel.style.setProperty('--spot-x',`${e.clientX-r.left}px`);panel.style.setProperty('--spot-y',`${e.clientY-r.top}px`)};
 
   if(page==='landing') return <Landing enter={()=>go('home')} />;
-  return <LiveMapContext.Provider value={{manifest:liveManifest,features:liveFeatures,snapshot:liveSnapshot}}><div className="app-shell">
+  return <LiveMapContext.Provider value={{manifest:liveManifest,features:liveFeatures,snapshot:liveSnapshot}}><div className="app-shell" data-dashboard-theme={dashboardTheme}>
     <a className="skip-link" href="#main">Skip to content</a>
     <div className="app-main" onPointerMove={spotlight}>
-      <header className="topbar"><button className="dashboard-brand" onClick={()=>go('home')} aria-label="RouteRelief overview"><span className="brand-mark"><Route size={19}/></span><span><b>RouteRelief</b><small>Mobility operations</small></span></button><div className="crumb"><span>{liveManifest?.name??'Connecting to live city'}</span><ChevronRight size={14}/><b>{NAV.find(n=>n.id===page)?.label??(page==='data'?'Data management':'Settings')}</b><span className="top-sample">{liveError?'OFFLINE':liveLoading?'SYNCING':'LIVE DATA'}</span></div><div className="top-actions"><QuickSearch go={go}/><span className="status-pill"><i className={liveError?'offline':''}/>{liveError?'Backend offline':liveLoading?'Syncing simulation':'Simulation connected'}</span><button className="icon-button notif" title="Notifications" onClick={()=>toast(liveScenario?.events.length?`${liveScenario.events.length} active simulation events.`:'No active simulation events.')}><Bell size={17}/><i/></button><button className="top-profile" onClick={()=>toast(`Dataset ${liveManifest?.dataset_id??'not connected'}`)}><span className="profile-avatar">RR</span><ChevronDown size={14}/></button><button className="button button-primary top-new" disabled={!liveScenario} onClick={openNewSimulation} onPointerMove={magneticMove} onPointerLeave={magneticReset}><Plus size={16}/> New simulation</button></div></header>
+      <header className="topbar">
+        <button className="dashboard-brand" onClick={()=>go('home')} aria-label="RouteRelief overview">
+          <span className="brand-mark"><Route size={19}/></span>
+          <span><b>RouteRelief</b><small>Mobility operations</small></span>
+        </button>
+        <div className="crumb">
+          <span>{liveManifest?.name??'Connecting to live city'}</span>
+          <ChevronRight size={14}/>
+          <b>{NAV.find(n=>n.id===page)?.label??(page==='data'?'Data management':'Settings')}</b>
+          <span className="top-sample">{liveError?'OFFLINE':liveLoading?'SYNCING':'LIVE DATA'}</span>
+        </div>
+        <div className="top-actions">
+          <QuickSearch go={go}/>
+          <span className="status-pill">
+            <i className={liveError?'offline':''}/>
+            {liveError?'Backend offline':liveLoading?'Syncing simulation':'Simulation connected'}
+          </span>
+          <button
+            className="theme-toggle"
+            type="button"
+            aria-label={`Switch to ${dashboardTheme==='dark'?'light':'dark'} mode`}
+            aria-pressed={dashboardTheme==='dark'}
+            title={`Switch to ${dashboardTheme==='dark'?'light':'dark'} mode`}
+            onClick={()=>setDashboardTheme(theme=>theme==='dark'?'light':'dark')}
+          >
+            {dashboardTheme==='dark'?<Sun size={15}/>:<Moon size={15}/>}
+            <span>{dashboardTheme==='dark'?'Light':'Dark'}</span>
+          </button>
+          <button className="icon-button notif" title="Notifications" onClick={()=>toast(liveScenario?.events.length?`${liveScenario.events.length} active simulation events.`:'No active simulation events.')}><Bell size={17}/><i/></button>
+          <button className="top-profile" onClick={()=>toast(`Dataset ${liveManifest?.dataset_id??'not connected'}`)}><span className="profile-avatar">RR</span><ChevronDown size={14}/></button>
+          <button className="button button-primary top-new" disabled={!liveScenario} onClick={openNewSimulation} onPointerMove={magneticMove} onPointerLeave={magneticReset}><Plus size={16}/> New simulation</button>
+        </div>
+      </header>
       <PillTaskbar page={page} go={go}/>
       <main key={page} id="main" className="content">
         {page==='home'&&<div className="home-dashboard">
