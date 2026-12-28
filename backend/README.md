@@ -40,7 +40,7 @@ python launch.py
 ```
 Then open **http://127.0.0.1:8000**.
 
-The FastAPI service serves the built simulation frontend at `/`, and the simulation frontend calls the `/api` routes on that same origin. To launch the separate operations dashboard as well, run `npm run dev` from the parent `-RouteRelief` folder. Its **New simulation** button opens this backend app. Set `VITE_SIMULATION_URL` in the parent dashboard's `.env` file if the backend is running at another address.
+The FastAPI service serves the built simulation frontend at `/`, and the simulation frontend calls the `/api` routes on that same origin. To launch the separate operations dashboard as well, run `npm run dev` from the sibling `dashboard/` folder. Its **New simulation** button opens this backend app with the active scenario ID. Set `VITE_SIMULATION_URL` in `dashboard/.env` if the backend is running at another address. The simulation's **Dashboard** button opens `http://127.0.0.1:5173` by default; set `VITE_DASHBOARD_URL` in `web/.env` to change that target.
 
 For a separately hosted simulation frontend, set `VITE_API_BASE_URL` in this `web` folder's `.env` to the FastAPI origin before building. API requests, reports, legacy demo calls, and local map archives use this setting. The default empty value uses the current origin.
 

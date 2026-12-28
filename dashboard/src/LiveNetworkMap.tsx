@@ -22,7 +22,7 @@ function createMapData(features: LiveFeatureCollection | null, snapshot: LiveSna
   }));
   const routes = (snapshot?.featured_routes ?? []).map((route: any, index) => ({
     type: 'Feature', id: `route-${route.route_id}-${index}`,
-    properties: { name: route.route_name, status: route.status, is_shuttle: Boolean(route.is_shuttle), color: `#${String(route.route_color || '39845c').replace(/^#/, '')}` },
+    properties: { name: route.route_name, route_id: route.route_id, id: route.route_id, feature_kind: 'route', status: route.status, is_shuttle: Boolean(route.is_shuttle), color: `#${String(route.route_color || '39845c').replace(/^#/, '')}` },
     geometry: { type: 'LineString', coordinates: route.coords },
   }));
   const assets = features.features.filter((feature) => feature.geometry.type === 'Point');
@@ -48,7 +48,7 @@ export function LiveNetworkMap({
   layers?: boolean;
   visibleLayers?: Record<NetworkLayerKey, boolean>;
   onToggleLayer?: (key: NetworkLayerKey, checked: boolean) => void;
-  onSelect?: (name: string) => void;
+  onSelect?: (name: string, id?: string, kind?: string) => void;
   selectedName?: string;
 }) {
   const mapElement = useRef<HTMLDivElement>(null);
@@ -93,9 +93,9 @@ export function LiveNetworkMap({
         map.addSource('rr-routes', { type: 'geojson', data: data.routes as any });
         map.addSource('rr-assets', { type: 'geojson', data: data.assets as any });
         map.addSource('rr-flood', { type: 'geojson', data: data.floods as any });
-        map.addLayer({ id: 'rr-roads-line', type: 'line', source: 'rr-roads', filter: ['!=', ['get', 'feature_kind'], 'bridge'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', ['==', ['get', 'closed'], true], '#c95550', ['==', ['get', 'kind'], 'steps'], '#b28b61', '#9cad9e'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 15, 3], 'line-opacity': 0.9 } });
+        map.addLayer({ id: 'rr-roads-line', type: 'line', source: 'rr-roads', filter: ['!=', ['get', 'feature_kind'], 'bridge'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', ['==', ['get', 'closed'], true], '#c95550', ['==', ['get', 'kind'], 'steps'], '#b28b61', '#37865c'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 15, 3], 'line-opacity': 0.9 } });
         map.addLayer({ id: 'rr-bridges-line', type: 'line', source: 'rr-roads', filter: ['==', ['get', 'feature_kind'], 'bridge'], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['case', ['==', ['get', 'closed'], true], '#c95550', '#43835a'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 15, 5] } });
-        map.addLayer({ id: 'rr-transit-line', type: 'line', source: 'rr-routes', filter: ['!=', ['get', 'is_shuttle'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 3.5, 'line-opacity': 0.9 } });
+        map.addLayer({ id: 'rr-transit-line', type: 'line', source: 'rr-routes', filter: ['!=', ['get', 'is_shuttle'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', ['==', ['get', 'status'], 'suspended'], '#c95550', ['get', 'color']], 'line-width': 3.5, 'line-opacity': 0.9 } });
         map.addLayer({ id: 'rr-recovery-line', type: 'line', source: 'rr-routes', filter: ['==', ['get', 'is_shuttle'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#d58b30', 'line-width': 4.5, 'line-dasharray': [3, 2] } });
         map.addLayer({ id: 'rr-flood-fill', type: 'fill', source: 'rr-flood', paint: { 'fill-color': '#4b9fd0', 'fill-opacity': 0.23 } });
         map.addLayer({ id: 'rr-flood-outline', type: 'line', source: 'rr-flood', paint: { 'line-color': '#287fb0', 'line-width': 2, 'line-dasharray': [4, 3] } });
@@ -105,12 +105,17 @@ export function LiveNetworkMap({
         map.addLayer({ id: 'rr-assets-markets', type: 'circle', source: 'rr-assets', filter: ['==', ['get', 'service_type'], 'market'], paint: { 'circle-radius': 4.5, 'circle-color': '#428558', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.25 } });
         map.addLayer({ id: 'rr-assets-stops', type: 'circle', source: 'rr-assets', filter: ['==', ['get', 'feature_kind'], 'stop'], paint: { 'circle-radius': 2.7, 'circle-color': '#d49438', 'circle-stroke-color': '#fff', 'circle-stroke-width': 0.8 } });
         map.addLayer({ id: 'rr-assets-neighbourhoods', type: 'symbol', source: 'rr-assets', filter: ['==', ['get', 'feature_kind'], 'origin'], layout: { 'text-field': ['get', 'name'], 'text-size': 10, 'text-offset': [0, 1.1], 'text-allow-overlap': false }, paint: { 'text-color': '#35523f', 'text-halo-color': '#f5faf5', 'text-halo-width': 1.4 } });
-        for (const layerId of ['rr-roads-line', 'rr-bridges-line', 'rr-assets-hospitals', 'rr-assets-schools', 'rr-assets-markets', 'rr-assets-stops', 'rr-assets-neighbourhoods']) {
+        for (const layerId of ['rr-roads-line', 'rr-bridges-line', 'rr-transit-line', 'rr-recovery-line', 'rr-assets-hospitals', 'rr-assets-schools', 'rr-assets-markets', 'rr-assets-stops', 'rr-assets-neighbourhoods']) {
           map.on('mouseenter', layerId, () => { if (map) map.getCanvas().style.cursor = 'pointer'; });
           map.on('mouseleave', layerId, () => { if (map) map.getCanvas().style.cursor = ''; });
           map.on('click', layerId, (event) => {
-            const name = event.features?.[0]?.properties?.name as string | undefined;
-            if (name) { setSelected(name); onSelect?.(name); }
+            const feature = event.features?.[0];
+            const name = feature?.properties?.name as string | undefined;
+            if (name) {
+              const kind = String(feature?.properties?.feature_kind ?? '');
+              const id = String(kind === 'bridge' ? feature?.properties?.bridge_id ?? feature?.properties?.id : feature?.properties?.id ?? feature?.id ?? '');
+              setSelected(name); onSelect?.(name, id, kind);
+            }
           });
         }
         setLoaded(true);
@@ -147,7 +152,9 @@ export function LiveNetworkMap({
     if (!match) return;
     const coords = match.geometry.type === 'Point' ? match.geometry.coordinates as [number, number] : (match.geometry.coordinates as [number, number][])[0];
     setSelected(String(match.properties.name));
-    onSelect?.(String(match.properties.name));
+    const kind = String(match.properties.feature_kind ?? '');
+    const id = String(kind === 'bridge' ? match.properties.bridge_id ?? match.properties.id : match.properties.id ?? match.id ?? '');
+    onSelect?.(String(match.properties.name), id, kind);
     mapRef.current?.flyTo({ center: coords, zoom: 14, duration: 500 });
   };
   const selectedFeature = features?.features.find((feature) => String(feature.properties.name ?? '') === selected);
@@ -159,7 +166,7 @@ export function LiveNetworkMap({
     {layers && <div className="map-tools"><button title="Layers" className="icon-button" onClick={() => setShowLayers(!showLayers)}><Layers3 size={15}/></button><button title="Reset view" className="icon-button" onClick={resetView}><Navigation size={14}/></button></div>}
     {layers && showLayers && <div className="layer-flyout">{(Object.keys(LAYER_IDS) as NetworkLayerKey[]).map((key) => <label key={key}><input type="checkbox" checked={layerState[key]} onChange={(event) => onToggleLayer?.(key, event.target.checked)}/>{key[0].toUpperCase() + key.slice(1)}</label>)}</div>}
     {selected && <div className="map-popup"><button className="popup-close" aria-label="Close popup" onClick={() => setSelected('')}><X size={14}/></button><span className="eyebrow">{String(selectedFeature?.properties.feature_kind ?? 'NETWORK ASSET').toUpperCase()}</span><strong>{selected}</strong><small>{selectedFeature?.properties.service_type ?? selectedFeature?.properties.kind ?? manifest?.name ?? 'Live city network'} · simulation dataset</small></div>}
-    {layers && <div className="map-legend"><b>Live network status</b><span><i className="dot green"/>Open road</span><span><i className="dot red"/>Closed</span><span><i className="dot blue"/>Flood</span><span><i className="dot yellow"/>Transit</span></div>}
+    {layers && <div className="map-legend"><b>Shared scenario status</b><span><i className="dot green"/>Active</span><span><i className="dot red"/>Blocked</span><span><i className="dot orange"/>Recovery</span><span><i className="dot blue"/>Flood</span><span><i className="dot yellow"/>Transit</span></div>}
     <div className="map-credit">{manifest?.name ?? 'RouteRelief'} · backend network and scenario</div>
   </div>;
 }

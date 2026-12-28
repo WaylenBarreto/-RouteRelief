@@ -234,6 +234,7 @@ export function App() {
           }
         }
         if (!sc || !snap) {
+          const hadSharedScenario = Boolean(sharedId);
           const scRes = await api.createScenario({
             dataset_id: mf.dataset_id,
             name: `${mf.name} session`,
@@ -251,6 +252,7 @@ export function App() {
             api.getSnapshot(scRes.snapshot_id),
             api.getSnapshot(scRes.snapshot_id),
           ]);
+          if (hadSharedScenario) setToast('The shared dashboard scenario was unavailable. A fresh Panjim scenario was opened.');
         }
         if (cancelled) return;
         setScenario(sc);
@@ -945,10 +947,43 @@ export function App() {
   };
 
   const handleFeatureSelect = (kind: 'bridge' | 'link' | 'stop', target: string) => {
+    const label = kind === 'bridge' ? manifest?.bridges.find((item) => item.id === target)?.name : kind === 'stop' ? manifest?.stops.find((item) => item.id === target)?.name : features?.features.find((item) => String(item.properties.id) === target)?.properties.name;
+    if (scenario) window.localStorage.setItem('routerelief-selected-asset', JSON.stringify({ scenarioId: scenario.scenario_id, id: target, kind, name: label ?? target, at: Date.now() }));
     if (kind === 'bridge') triggerPreview({ kind: 'bridge_close', target, modes: ['walk', 'bus'] });
     else if (kind === 'link') triggerPreview({ kind: 'link_close', target, modes: ['walk', 'bus'] });
     else triggerPreview({ kind: 'stop_close', target, stop_mode: stopClosureMode });
   };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const scenarioId = params.get('scenario_id');
+    const selectedId = params.get('selected_asset_id');
+    const selectedKind = params.get('selected_asset_kind');
+    const selectedName = params.get('selected_asset_name');
+    const applySelection = (id: string, kind: string, name?: string) => {
+      if (kind !== 'bridge' && kind !== 'segment' && kind !== 'stop' && kind !== 'route') return;
+      const targetKind: 'bridge' | 'link' | 'stop' = kind === 'bridge' ? 'bridge' : kind === 'stop' ? 'stop' : 'link';
+      if (kind === 'route') {
+        if (scenario) window.localStorage.setItem('routerelief-selected-asset', JSON.stringify({ scenarioId: scenario.scenario_id, id, kind, name: name ?? id, at: Date.now() }));
+        if (manifest?.routes.some((route) => route.id === id)) void triggerPreview({ kind: 'route_suspend', target: id, label: name ?? id });
+        else setToast(`${name ?? id} selected from the shared map.`);
+      } else {
+        if (name) window.localStorage.setItem('routerelief-selected-asset', JSON.stringify({ scenarioId: scenario?.scenario_id, id, kind: targetKind, name, at: Date.now() }));
+        handleFeatureSelect(targetKind, id);
+      }
+      setControlsOpen(true);
+    };
+    if (scenario && scenarioId === scenario.scenario_id && selectedId && selectedKind) applySelection(selectedId, selectedKind, selectedName ?? undefined);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== 'routerelief-selected-asset' || !event.newValue) return;
+      try {
+        const selection = JSON.parse(event.newValue) as { scenarioId?: string; id?: string; kind?: string; name?: string };
+        if (selection.scenarioId === scenario?.scenario_id && selection.id && selection.kind) applySelection(selection.id, selection.kind, selection.name);
+      } catch { /* Ignore malformed selection broadcasts. */ }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [scenario?.scenario_id, manifest, features]);
 
   const closeDraftPolygon = () => {
     if (draftPolygon.length < 3) {
@@ -1095,6 +1130,7 @@ export function App() {
           <div>
             <small className="brand-kicker">49 RAPTORS · SC-1</small>
             <div className="brand-title">RouteRelief</div>
+            <small className="brand-provenance">{manifest?.is_synthetic ? 'SYNTHETIC DATA' : 'MAPPED DATA'} · SIMULATED INCIDENTS</small>
           </div>
           {hasDisasters && (
             <div className="hazard-badge">
@@ -1182,6 +1218,19 @@ export function App() {
           <button className="hud-btn subtle" onClick={() => setLegacyMode(true)}>
             M0
           </button>
+          <button className="hud-btn" onClick={() => {
+            const target = new URL(import.meta.env.VITE_DASHBOARD_URL?.trim() || 'http://127.0.0.1:5173/');
+            if (scenario?.scenario_id) target.searchParams.set('scenario_id', scenario.scenario_id);
+            try {
+              const selected = JSON.parse(window.localStorage.getItem('routerelief-selected-asset') || 'null') as { scenarioId?: string; id?: string; kind?: string; name?: string } | null;
+              if (selected && selected.scenarioId === scenario?.scenario_id && selected.id && selected.kind) {
+                target.searchParams.set('selected_asset_id', selected.id);
+                target.searchParams.set('selected_asset_kind', selected.kind);
+                if (selected.name) target.searchParams.set('selected_asset_name', selected.name);
+              }
+            } catch { /* The scenario link still works if saved selection data is malformed. */ }
+            window.open(target.toString(), '_blank', 'noopener,noreferrer');
+          }} title="Open this scenario in the operations dashboard">Dashboard</button>
         </div>
       </header>
 

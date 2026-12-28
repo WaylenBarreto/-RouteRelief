@@ -1,24 +1,47 @@
-# RouteRelief frontend and backend integration plan
+# RouteRelief integration plan and completion record
 
-## Goal
+## Application layout
 
-Make **New simulation** in the active dashboard open the backend-connected Panjim simulation page, then keep scenario, dataset, recovery, response, and report actions on the FastAPI service.
+- `dashboard/` contains the independent operations frontend.
+- `backend/` contains FastAPI, dataset assets, tests, and the simulation frontend under `web/`.
+- Panjim remains the configured default dataset and fallback.
+- Both frontends use a shared backend scenario ID. The dashboard refreshes scenario state from the API; its simulation handoff includes that ID and selected map asset. The simulation can return to the dashboard with the same scenario and selected feature.
 
-## Current structure
+## Implemented stages
 
-- `src/` and the root `package.json` are the active dashboard UI. The button currently switches to its sample-only `simulator` view.
-- `RouteRelief backend/web/` is the new simulation UI. Its `src/api.ts` already provides calls for datasets, scenario edits, snapshots, plans, reports, earthquakes, and emergency response.
-- `RouteRelief backend/backend/app.py` serves the built simulation UI at `/` and exposes API routes under `/api` on port 8000.
+1. **Shared scenario state:** dashboard pages consume the backend dataset, scenario, revision, and latest snapshot. The dashboard refreshes while visible, records its last successful sync, keeps the latest data during transient failures, and exposes retry. Invalid scenario handoffs recover to a new Panjim scenario with a message.
+2. **Live pages and actions:** Network, Disruptions, Impact, Journeys, Recovery, Comparison, Stress, Intelligence, Reports, Data, and Settings now display backend-derived information. Disruptions preview/commit/undo/reset through FastAPI; journey, recovery, criticality, stress, and report actions use their backend endpoints.
+3. **Map alignment:** the dashboard's 2D map uses backend dataset GeoJSON and snapshot masks/routes. The simulation uses the same active dataset and scenario; route, bridge, road, and stop selection can be handed between the apps by stable IDs and scenario-aware URLs. Status colors and labels are aligned for active, blocked, recovery, and flood states.
+4. **Integration check:** `backend/tests/test_dashboard_integration.py` exercises Panjim dataset load, isolated scenario creation, disruption commit, revised snapshot fetch, and recovery plan generation using temporary storage.
+5. **Reliability and usability:** both apps have explicit loading/error states, scenario revision/last-sync labels, disabled pending actions, responsive dashboard workspace layouts, and lazy loading for workspace pages, maps, and charts.
+6. **Data provenance:** active dataset source, synthetic/estimated status, known data gaps, assumptions, and simulated incident/response labels are displayed in the workspace and simulation HUD.
 
-## Steps
+## Verification commands
 
-1. Preserve the active dashboard and its sample simulator. Add a small navigation helper that sends **New simulation** to the backend-served simulation app. Use `VITE_SIMULATION_URL` when supplied and `http://127.0.0.1:8000/` as the local default.
-2. Make the simulation API client resolve requests against an optional `VITE_API_BASE_URL`, defaulting to same-origin so the backend-hosted build works without CORS configuration.
-3. Document the two-app local workflow and environment variables in the dashboard and backend READMEs.
-4. Install the backend web and Python requirements described by the backend README, build both frontends, and smoke-check the backend-served page and API.
+From `dashboard/`:
 
-## Completion checks
+```powershell
+npm run typecheck
+npm run build
+```
 
-- Both production frontend builds finish successfully.
-- The backend-served simulation UI is available at `/`, with `/api/health` and `/api/datasets` responding successfully.
-- The dashboard's **New simulation** target resolves to the configured backend URL, with a local port 8000 default.
+From `backend/` with `.venv` active:
+
+```powershell
+python -m unittest discover -s tests -v
+npm --prefix web run build
+```
+
+## Acceptance checklist
+
+- [x] Dashboard and simulation can open the same scenario ID.
+- [x] Dashboard metrics, events, and maps use the active backend snapshot.
+- [x] Page actions call backend endpoints or remain local presentation preferences.
+- [x] Map selection carries stable asset identifiers between dashboard and simulation.
+- [x] Integration flow uses isolated temporary storage.
+- [x] Loading, offline, retry, and provenance states are visible.
+- [x] Full backend test suite, both frontend builds, and local HTTP smoke check completed.
+
+## Follow-up
+
+The arbitrary-place importer remains a separate project phase. This integration keeps Panjim as the known-good default while hardening the existing dataset workflow.
