@@ -20,19 +20,73 @@ export type ResponseMissionStatus =
   | 'cleared'
   | 'unassigned';
 
-export interface ResponseStation {
+export interface DrivewayConnector {
+  coordinates: LonLat[];
+  length_m: number;
+  valid: boolean;
+  reason: string | null;
+}
+
+export interface FacilityItem {
+  facility_id: string;
   station_id: string;
   name: string;
-  station_type: string;
+  category: 'fire_station' | 'hospital' | 'school' | 'market';
+  category_label: string;
+  color: string;
+  icon: string;
+  lon: number;
+  lat: number;
   location: { type: 'Point'; coordinates: LonLat };
+  entrance_coord: LonLat;
+  access_coord: LonLat;
+  graph_access_node_id: string | null;
+  access_edge_id: string | null;
+  snap_distance_m: number;
+  driveway_connector: DrivewayConnector;
+  parking_slots: LonLat[];
+  access_valid: boolean;
+  access_reason: string | null;
+  operational: boolean;
+  entrance_open: boolean;
+  source: string;
+  source_label: string;
+  is_synthetic: boolean;
+  osm_id: string | null;
+  geometry_kind: string;
+  notes?: string | null;
+  supported_vehicle_types: ResponseVehicleType[];
+  merged_sources?: string[];
+  vehicle_count: number;
+  available_count: number;
+  busy_count: number;
+  vehicles: string[];
+}
+
+export interface ResponseStation {
+  station_id: string;
+  facility_id?: string;
+  name: string;
+  station_type: string;
+  category?: string;
+  source?: string;
+  location: { type: 'Point'; coordinates: LonLat };
+  entrance_coord?: LonLat;
   access_coord: LonLat;
   graph_access_node_id: string;
+  access_edge_id?: string | null;
   snap_distance_m: number;
+  driveway_connector?: DrivewayConnector;
+  parking_slots?: LonLat[];
+  access_valid?: boolean;
+  access_reason?: string | null;
+  entrance_open?: boolean;
   operational: boolean;
   provenance: string;
   supported_vehicle_types: ResponseVehicleType[];
   vehicle_count: number;
   available_count: number;
+  busy_count?: number;
   vehicles: string[];
 }
 
@@ -41,9 +95,15 @@ export interface ResponseVehicle {
   callsign: string;
   type: ResponseVehicleType;
   station_id: string;
+  home_station_id?: string;
+  homeStationId?: string;
+  home_facility_id?: string;
   station_name: string;
   initial_node_id: string;
   current_node_id: string;
+  parking_slot_index?: number;
+  parking_coord?: LonLat;
+  entrance_coord?: LonLat;
   status: string;
   profile_id: string;
   available_at_sim_time: number;
@@ -89,6 +149,7 @@ export interface ResponseLeg {
   duration_s: number;
   enter_sim_time: number;
   exit_sim_time: number;
+  is_driveway?: boolean;
 }
 
 export interface ResponseMission {
@@ -102,9 +163,14 @@ export interface ResponseMission {
   route_color: string;
   asset_key: string;
   origin_station_id: string;
+  home_station_id?: string;
+  homeStationId?: string;
   origin_station_name: string;
   origin_node_id: string;
   station_coord: LonLat;
+  entrance_coord?: LonLat;
+  parking_coord?: LonLat;
+  driveway_geometry?: { type: 'LineString'; coordinates: LonLat[] } | null;
   destination_staging_id: string;
   destination_staging_label: string;
   staging_node_id: string;
@@ -165,6 +231,7 @@ export interface ResponsePlanData {
   missions: ResponseMission[];
   unassigned_requirements: UnassignedRequirement[];
   stations: ResponseStation[];
+  facilities?: FacilityItem[];
   fleet: ResponseVehicle[];
   metrics: ResponseMetrics | null;
   history?: { mission_id: string; route_revision: number; status: string; reason: string; created_at: string }[];
@@ -185,6 +252,24 @@ export interface ResponseOverlays {
   showStaging: boolean;
   showStations: boolean;
   reduceEffects: boolean;
+}
+
+export interface CivilianVehicleSummary {
+  vehicleId: string;
+  label: string;
+  modelKey: string;
+  speedKmh: number;
+  status: string;
+}
+
+export interface LiveVehicleHudInfo {
+  vehicleId: string;
+  label: string;
+  kind: 'emergency' | 'civilian';
+  statusText: string;
+  speedKmh: number;
+  color: string;
+  missionId?: string;
 }
 
 export const VEHICLE_META: Record<

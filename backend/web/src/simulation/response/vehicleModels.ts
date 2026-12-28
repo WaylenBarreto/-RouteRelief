@@ -39,9 +39,16 @@ function addStrobe(
   return m;
 }
 
-function addHeadTailLights(g: THREE.Group, s: number, frontY: number, rearY: number, halfW: number, z = 0.85): void {
+function addHeadTailLights(
+  g: THREE.Group,
+  s: number,
+  frontY: number,
+  rearY: number,
+  halfW: number,
+  z = 0.85,
+): THREE.MeshBasicMaterial[] {
   const hlMat = new THREE.MeshBasicMaterial({ color: 0xf4feff, side: THREE.DoubleSide });
-  const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2828, side: THREE.DoubleSide });
+  const tlMat = new THREE.MeshBasicMaterial({ color: 0x6b1111, side: THREE.DoubleSide });
   const geo = new THREE.BoxGeometry(0.42 * s, 0.14 * s, 0.22 * s);
   for (const sx of [-halfW * 0.65, halfW * 0.65]) {
     const hl = new THREE.Mesh(geo, hlMat);
@@ -50,6 +57,7 @@ function addHeadTailLights(g: THREE.Group, s: number, frontY: number, rearY: num
     tl.position.set(sx * s, rearY * s, z * s);
     g.add(hl, tl);
   }
+  return [tlMat];
 }
 
 function addGroundHalo(g: THREE.Group, s: number, colorHex: number, inner = 3.6, outer = 6.2): THREE.Mesh {
@@ -82,6 +90,11 @@ export function createEmergencyVehicleMesh(type: ResponseVehicleType, scale = 3.
   const strobesA: THREE.Mesh[] = [];
   const strobesB: THREE.Mesh[] = [];
   let wheels: THREE.Mesh[] = [];
+  let wheelRadiusM = 0.5 * s;
+  let brakeLightMats: THREE.MeshBasicMaterial[] = [];
+  let lengthM = 6.0 * s;
+  let widthM = 2.4 * s;
+  let heightM = 2.8 * s;
   let haloColor = 0x3b82f6;
 
   const darkGlass = new THREE.MeshStandardMaterial({
@@ -238,9 +251,13 @@ export function createEmergencyVehicleMesh(type: ResponseVehicleType, scale = 3.
     g.add(cab, wind, rig, rack);
 
     wheels = addWheels(g, s, [[-1.22, 2.0], [1.22, 2.0], [-1.22, -2.1], [1.22, -2.1]], 0.52, 0.38);
+    wheelRadiusM = 0.52 * s;
+    lengthM = 6.7 * s;
+    widthM = 2.42 * s;
+    heightM = 2.9 * s;
     strobesA.push(addStrobe(g, s, -0.65, 2.2, 2.9, 0xfbbf24, 0.82));
     strobesB.push(addStrobe(g, s, 0.65, 2.2, 2.9, 0x3b82f6, 0.82));
-    addHeadTailLights(g, s, 3.12, -3.62, 1.12, 0.88);
+    brakeLightMats = addHeadTailLights(g, s, 3.12, -3.62, 1.12, 0.88);
   } else if (type === 'clearance_truck') {
     haloColor = 0xf59e0b;
     const yellowMat = new THREE.MeshStandardMaterial({
@@ -274,9 +291,13 @@ export function createEmergencyVehicleMesh(type: ResponseVehicleType, scale = 3.
       [-1.25, -1.4], [1.25, -1.4],
       [-1.25, -2.9], [1.25, -2.9],
     ], 0.56, 0.42);
+    wheelRadiusM = 0.56 * s;
+    lengthM = 8.4 * s;
+    widthM = 2.6 * s;
+    heightM = 3.3 * s;
     strobesA.push(addStrobe(g, s, -0.55, 2.45, 3.16, 0xffb300, 0.78));
     strobesB.push(addStrobe(g, s, 0.55, 2.45, 3.16, 0xff6b00, 0.78));
-    addHeadTailLights(g, s, 3.55, -4.08, 1.2, 1.0);
+    brakeLightMats = addHeadTailLights(g, s, 3.55, -4.08, 1.2, 1.0);
   } else {
     // evac_bus
     haloColor = 0xfbbf24;
@@ -302,13 +323,23 @@ export function createEmergencyVehicleMesh(type: ResponseVehicleType, scale = 3.
     g.add(body, glass, roof, bandL, bandR);
 
     wheels = addWheels(g, s, [[-1.24, 2.8], [1.24, 2.8], [-1.24, -2.8], [1.24, -2.8]], 0.54, 0.4);
+    wheelRadiusM = 0.54 * s;
+    lengthM = 9.6 * s;
+    widthM = 2.55 * s;
+    heightM = 3.2 * s;
     strobesA.push(addStrobe(g, s, 0, 3.2, 3.26, 0xfbbf24, 1.0, 0.55));
     strobesB.push(addStrobe(g, s, 0, -3.2, 3.26, 0xffaa00, 1.0, 0.55));
-    addHeadTailLights(g, s, 4.82, -4.82, 1.18, 0.95);
+    brakeLightMats = addHeadTailLights(g, s, 4.82, -4.82, 1.18, 0.95);
   }
 
   const halo = addGroundHalo(g, s, haloColor, type === 'evac_bus' ? 4.4 : 3.2, type === 'evac_bus' ? 6.8 : 5.4);
+  halo.position.z = 0.08;
   g.userData.wheels = wheels;
+  g.userData.wheelRadiusM = wheelRadiusM;
+  g.userData.brakeLightMats = brakeLightMats;
+  g.userData.lengthM = lengthM;
+  g.userData.widthM = widthM;
+  g.userData.heightM = heightM;
   g.userData.strobesA = strobesA;
   g.userData.strobesB = strobesB;
   g.userData.halo = halo;

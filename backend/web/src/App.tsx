@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { EmergencyResponsePanel } from './components/EmergencyResponsePanel';
+import { FacilityPanel } from './components/FacilityPanel';
 import { NetworkMap2D } from './components/NetworkMap2D';
 const CityScene3D = lazy(() => import('./components/CityScene3D').then((m) => ({ default: m.CityScene3D })));
 const LegacyDemoView = lazy(() => import('./components/LegacyDemoView').then((m) => ({ default: m.LegacyDemoView })));
@@ -27,19 +28,21 @@ import type {
   EarthquakeTelemetry,
   EarthquakeZonePreset,
 } from './simulation/earthquake/types';
-import type { ResponseOverlays, ResponsePlanData } from './simulation/response/types';
+import type {
+  CivilianVehicleSummary,
+  FacilityItem,
+  LiveVehicleHudInfo,
+  ResponseOverlays,
+  ResponsePlanData,
+} from './simulation/response/types';
+import type { FacilityCategory } from './simulation/facilities/facilityIcons';
 
 type EditMode = 'inspect' | 'flood' | 'transit' | 'presets' | 'earthquake';
 type InspectorTab = 'journeys' | 'plans' | 'response' | 'stress';
 
 function getCurrentDayProgress(): number {
-  const now = new Date();
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const dayStart = 6 * 60;
-  const nightStart = 23 * 60;
-
-  if (minutes < dayStart || minutes >= nightStart) return 100;
-  return Math.round(((minutes - dayStart) / (nightStart - dayStart)) * 100);
+  // Default to crisp daylight so GLB vehicle textures, roads & facility markers read clearly immediately.
+  return 12;
 }
 
 function getDayPhaseLabel(progress: number): string {
@@ -134,6 +137,19 @@ export function App() {
     reduceEffects: false,
   });
   const [followVehicleId, setFollowVehicleId] = useState<string | null>(null);
+  const [followHudInfo, setFollowHudInfo] = useState<LiveVehicleHudInfo | null>(null);
+  const [civilianVehicles, setCivilianVehicles] = useState<CivilianVehicleSummary[]>([]);
+  const [liveDelays, setLiveDelays] = useState<Record<string, number>>({});
+  const [facilities, setFacilities] = useState<FacilityItem[]>([]);
+  const [visibleFacilityCategories, setVisibleFacilityCategories] = useState<Record<FacilityCategory, boolean>>({
+    fire_station: true,
+    hospital: true,
+    school: true,
+    market: true,
+  });
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string | null>(null);
+  const [focusFacilitySeq, setFocusFacilitySeq] = useState<{ seq: number; coord: LonLat; zoom?: number } | null>(null);
+  const focusFacilityCtrRef = useRef(1);
   const [focusMissionSeq, setFocusMissionSeq] = useState<{ seq: number; missionId: string } | null>(null);
   const focusMissionCtrRef = useRef(1);
   const activeVehicleStatesRef = useRef<Record<string, { node_id: string }>>({});
@@ -260,11 +276,12 @@ export function App() {
         setDisruptedSnap(snap);
         setRecoveredSnap(snap.phase === 'recovered' ? snap : null);
         setPhase(snap.phase);
-        // Load emergency response stations & synthetic fleet for map markers immediately
+        // Load emergency response stations, unified facility markers & synthetic fleet immediately
         api
           .getResponseStations(mf.dataset_id, sc.scenario_id)
           .then((rRes) => {
             if (!cancelled) {
+              setFacilities(rRes.facilities || []);
               setResponsePlan({
                 scenario_id: sc.scenario_id,
                 revision: sc.revision,
@@ -273,6 +290,7 @@ export function App() {
                 missions: [],
                 unassigned_requirements: [],
                 stations: rRes.stations,
+                facilities: rRes.facilities,
                 fleet: rRes.fleet,
                 metrics: null,
               });
@@ -311,18 +329,24 @@ export function App() {
     };
   }, [datasetId, legacyMode]);
 
-  // Escape cancels draft polygon / preview
+  // Escape releases chase camera first (leaving mission active), or cancels draft polygon / preview
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
+        if (followVehicleId) {
+          setFollowVehicleId(null);
+          setFollowHudInfo(null);
+          return;
+        }
         setDraftPolygon([]);
         setPendingEvent(null);
         setPreview(null);
+        setSelectedFacilityId(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [followVehicleId]);
 
   const recreateScenario = useCallback(
     async (nextDate: string, nextProfile: ProfileMode) => {
@@ -352,10 +376,11 @@ export function App() {
         setBaselineSnap(snap);
         setDisruptedSnap(snap);
         setPhase('baseline');
-        // Refresh emergency response stations & synthetic fleet for new scenario
+        // Refresh emergency response stations, unified facilities & synthetic fleet for new scenario
         api
           .getResponseStations(manifest.dataset_id, sc.scenario_id)
           .then((rRes) => {
+            if (rRes.facilities) setFacilities(rRes.facilities);
             setResponsePlan({
               scenario_id: sc.scenario_id,
               revision: sc.revision,
@@ -364,6 +389,7 @@ export function App() {
               missions: [],
               unassigned_requirements: [],
               stations: rRes.stations,
+              facilities: rRes.facilities,
               fleet: rRes.fleet,
               metrics: null,
             });
@@ -428,6 +454,7 @@ export function App() {
         });
         if (mySeq !== autoRespSeqRef.current) return; // discard stale response
         setResponsePlan(planData);
+        if (planData.facilities) setFacilities(planData.facilities);
         if (planData.missions.length > 0) {
           setInspectorTab('response');
           setDrawerOpen(true);
@@ -587,6 +614,7 @@ export function App() {
       setSelectedJourney(null);
       if (manifest) {
         api.getResponseStations(manifest.dataset_id, sc.scenario_id).then((rRes) => {
+          if (rRes.facilities) setFacilities(rRes.facilities);
           setResponsePlan({
             scenario_id: sc.scenario_id,
             revision: sc.revision,
@@ -595,11 +623,14 @@ export function App() {
             missions: [],
             unassigned_requirements: [],
             stations: rRes.stations,
+            facilities: rRes.facilities,
             fleet: rRes.fleet,
             metrics: null,
           });
         }).catch(() => {});
       }
+      setFollowHudInfo(null);
+      setSelectedFacilityId(null);
       setToast('Reset to normal baseline.');
     } catch (e: any) {
       setError(e.message);
@@ -1099,8 +1130,20 @@ export function App() {
                 responsePlan={responsePlan}
                 responseOverlays={responseOverlays}
                 followVehicleId={followVehicleId}
+                onFollowVehicle={(vid) => {
+                  setFollowVehicleId(vid);
+                  if (!vid) setFollowHudInfo(null);
+                }}
+                onFollowHudUpdate={setFollowHudInfo}
+                onCivilianVehiclesUpdate={setCivilianVehicles}
+                onLiveDelaysUpdate={setLiveDelays}
                 focusMissionSeq={focusMissionSeq}
                 activeVehicleStatesRef={activeVehicleStatesRef}
+                facilities={facilities}
+                visibleFacilityCategories={visibleFacilityCategories}
+                selectedFacilityId={selectedFacilityId}
+                onSelectFacility={(fid) => setSelectedFacilityId(fid)}
+                focusFacilitySeq={focusFacilitySeq}
               />
             </Suspense>
           ) : (
@@ -1558,7 +1601,10 @@ export function App() {
                 overlays={responseOverlays}
                 onChangeOverlays={setResponseOverlays}
                 followVehicleId={followVehicleId}
-                onFollowVehicle={(vid) => setFollowVehicleId(vid)}
+                onFollowVehicle={(vid) => {
+                  setFollowVehicleId(vid);
+                  if (!vid) setFollowHudInfo(null);
+                }}
                 onFocusMission={(missionId) => setFocusMissionSeq({ seq: focusMissionCtrRef.current++, missionId })}
                 onPlanNow={() => void triggerResponsePlan(undefined, autoResponse)}
                 onUpdateFleet={async (counts) => {
@@ -1566,8 +1612,9 @@ export function App() {
                   setBusy('Updating synthetic fleet…');
                   try {
                     const res = await api.updateResponseFleet(scenario.scenario_id, counts);
+                    if (res.facilities) setFacilities(res.facilities);
                     setResponsePlan((prev) =>
-                      prev ? { ...prev, stations: res.stations, fleet: res.fleet } : prev,
+                      prev ? { ...prev, stations: res.stations, facilities: res.facilities, fleet: res.fleet } : prev,
                     );
                     if (scenario.events.length) {
                       await triggerResponsePlan(scenario, autoResponse);
@@ -1585,6 +1632,7 @@ export function App() {
                     await api.startResponseMission(latest.scenario_id, missionId, latest.revision);
                     const updated = await api.getResponseMissions(latest.scenario_id);
                     setResponsePlan(updated);
+                    if (updated.facilities) setFacilities(updated.facilities);
                   } catch (e: any) {
                     setError(e.message);
                   }
@@ -1596,6 +1644,7 @@ export function App() {
                     await api.releaseResponseMission(latest.scenario_id, missionId, latest.revision, clockSec);
                     const updated = await api.getResponseMissions(latest.scenario_id);
                     setResponsePlan(updated);
+                    if (updated.facilities) setFacilities(updated.facilities);
                   } catch (e: any) {
                     setError(e.message);
                   }
@@ -1612,6 +1661,8 @@ export function App() {
                   if (scenario?.events.length) void triggerResponsePlan(scenario, autoResponse, strictClearance, v);
                 }}
                 busy={Boolean(busy)}
+                civilianVehicles={civilianVehicles}
+                liveDelays={liveDelays}
               />
             )}
             {inspectorTab === 'journeys' && manifest && activeSnap && (
@@ -1748,6 +1799,89 @@ export function App() {
             )}
           </div>
         </aside>
+      )}
+
+      {/* FLOATING FACILITY LEGEND, FILTERS & CLICK-TO-FOCUS DETAILS */}
+      {viewMode === '3d' && facilities.length > 0 && (
+        <FacilityPanel
+          facilities={facilities}
+          visibleCategories={visibleFacilityCategories}
+          onToggleCategory={(cat) =>
+            setVisibleFacilityCategories((prev) => ({ ...prev, [cat]: prev[cat] === false }))
+          }
+          selectedFacility={facilities.find((f) => f.facility_id === selectedFacilityId) || null}
+          onCloseSelected={() => setSelectedFacilityId(null)}
+          onFocusFacility={(fac) =>
+            setFocusFacilitySeq({
+              seq: focusFacilityCtrRef.current++,
+              coord: fac.entrance_coord || fac.location.coordinates,
+              zoom: 17.8,
+            })
+          }
+          onToggleStationOperational={async (stationId, operational) => {
+            if (!scenario) return;
+            setBusy(operational ? 'Setting station operational…' : 'Marking station offline…');
+            try {
+              const res = await api.updateResponseStation(scenario.scenario_id, stationId, { operational });
+              setFacilities(res.facilities);
+              setResponsePlan((prev) => (prev ? { ...prev, stations: res.stations, facilities: res.facilities, fleet: res.fleet } : prev));
+              if (scenario.events.length) void triggerResponsePlan(scenario, autoResponseRef.current);
+              setToast(`Station ${operational ? 'operational' : 'offline'}.`);
+            } catch (e: any) {
+              setError(e.message);
+            } finally {
+              setBusy('');
+            }
+          }}
+          onToggleStationEntrance={async (stationId, entranceOpen) => {
+            if (!scenario) return;
+            setBusy(entranceOpen ? 'Opening vehicle entrance…' : 'Closing vehicle entrance…');
+            try {
+              const res = await api.updateResponseStation(scenario.scenario_id, stationId, { entrance_open: entranceOpen });
+              setFacilities(res.facilities);
+              setResponsePlan((prev) => (prev ? { ...prev, stations: res.stations, facilities: res.facilities, fleet: res.fleet } : prev));
+              if (scenario.events.length) void triggerResponsePlan(scenario, autoResponseRef.current);
+              setToast(`Vehicle entrance ${entranceOpen ? 'opened' : 'closed'}.`);
+            } catch (e: any) {
+              setError(e.message);
+            } finally {
+              setBusy('');
+            }
+          }}
+          fleet={responsePlan?.fleet || []}
+          followedVehicleId={followVehicleId}
+          onFollowVehicle={(vid) => {
+            setFollowVehicleId(vid);
+            if (!vid) setFollowHudInfo(null);
+          }}
+          busy={Boolean(busy)}
+        />
+      )}
+
+      {/* ACTIVE THIRD-PERSON CHASE CAMERA HUD */}
+      {followVehicleId && (
+        <div className="chase-hud-banner" role="status" aria-live="polite">
+          <span
+            className="chase-dot"
+            style={{ background: followHudInfo?.color || '#0891B2' }}
+          />
+          <div className="chase-hud-text">
+            <strong>{followHudInfo?.label || followVehicleId}</strong>
+            <small>
+              {followHudInfo?.statusText || 'CHASE CAMERA ACTIVE'} · {followHudInfo?.speedKmh ?? 0} km/h
+            </small>
+          </div>
+          <button
+            className="hud-btn-amber"
+            style={{ padding: '4px 10px', fontSize: 11 }}
+            onClick={() => {
+              setFollowVehicleId(null);
+              setFollowHudInfo(null);
+            }}
+          >
+            Release camera (Esc)
+          </button>
+        </div>
       )}
 
       {/* FLOATING BOTTOM TIMELINE & LEGEND */}

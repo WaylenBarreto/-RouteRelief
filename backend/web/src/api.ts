@@ -232,11 +232,26 @@ export const api = {
       },
     ),
 
+  getFacilities: (datasetId: string, scenarioId?: string) =>
+    requestJson<{
+      dataset_id: string;
+      scenario_id: string | null;
+      categories: Record<string, any>;
+      counts: Record<string, number>;
+      facilities: import('./simulation/response/types').FacilityItem[];
+      disclaimer: string;
+    }>(
+      `/api/facilities?dataset_id=${encodeURIComponent(datasetId)}${
+        scenarioId ? `&scenario_id=${encodeURIComponent(scenarioId)}` : ''
+      }`,
+    ),
+
   getResponseStations: (datasetId: string, scenarioId?: string) =>
     requestJson<{
       dataset_id: string;
       scenario_id: string | null;
       stations: import('./simulation/response/types').ResponseStation[];
+      facilities?: import('./simulation/response/types').FacilityItem[];
       fleet: import('./simulation/response/types').ResponseVehicle[];
       profiles: Record<string, any>;
       disclaimer: string;
@@ -246,10 +261,30 @@ export const api = {
       }`,
     ),
 
+  updateResponseStation: (
+    scenarioId: string,
+    stationId: string,
+    params: { operational?: boolean; entrance_open?: boolean },
+  ) =>
+    requestJson<{
+      scenario_id: string;
+      station_id: string;
+      stations: import('./simulation/response/types').ResponseStation[];
+      facilities: import('./simulation/response/types').FacilityItem[];
+      fleet: import('./simulation/response/types').ResponseVehicle[];
+    }>(
+      `/api/scenarios/${encodeURIComponent(scenarioId)}/response/stations/${encodeURIComponent(stationId)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify(params),
+      },
+    ),
+
   updateResponseFleet: (scenarioId: string, counts: Record<string, number>) =>
     requestJson<{
       scenario_id: string;
       stations: import('./simulation/response/types').ResponseStation[];
+      facilities?: import('./simulation/response/types').FacilityItem[];
       fleet: import('./simulation/response/types').ResponseVehicle[];
     }>(`/api/scenarios/${encodeURIComponent(scenarioId)}/response/fleet`, {
       method: 'POST',

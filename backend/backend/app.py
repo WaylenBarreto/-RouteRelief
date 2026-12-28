@@ -33,6 +33,7 @@ from backend.events import build_network_mask, find_nearby_features, preview_eve
 from backend.metrics import compute_metrics, rank_critical_infrastructure
 from backend.recovery import evaluate_candidate, optimize_plans, stress_test_plan
 from backend.reports import build_report_csv, build_report_pdf, build_snapshot_geojson
+from backend.response.facilities import FACILITY_STYLE, load_unified_facilities, summarize_facilities_with_fleet
 from backend.response.models import DEFAULT_VEHICLE_PROFILES
 from backend.response.routing import plan_response_missions
 from backend.response.stations import build_default_fleet, load_response_stations, summarize_stations_with_fleet
@@ -52,6 +53,7 @@ from backend.schemas import (
     ResponseFleetRequest,
     ResponseMissionActionRequest,
     ResponsePlanRequest,
+    ResponseStationUpdateRequest,
     Scenario,
     ScenarioEvent,
     StartEarthquakeRequest,
@@ -874,7 +876,8 @@ def api_criticality(req: CriticalityRequest) -> dict[str, Any]:
 # Emergency Vehicle Response & Live 3D Routing
 # ---------------------------------------------------------------------------
 def _get_or_init_fleet(ds: Dataset, scenario_id: str | None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    stations = load_response_stations(ds)
+    overrides = storage.get_response_station_overrides(scenario_id) if scenario_id else {}
+    stations = load_response_stations(ds, station_overrides=overrides)
     if scenario_id:
         existing = storage.get_response_fleet(scenario_id)
         if existing is not None:
@@ -883,6 +886,32 @@ def _get_or_init_fleet(ds: Dataset, scenario_id: str | None) -> tuple[list[dict[
         storage.save_response_fleet(scenario_id, fleet)
         return stations, fleet
     return stations, build_default_fleet(stations)
+
+
+@app.get("/api/facilities")
+def api_get_facilities(
+    dataset_id: str | None = Query(default=None),
+    scenario_id: str | None = Query(default=None),
+) -> dict[str, Any]:
+    did = dataset_id or DEFAULT_DATASET_ID
+    try:
+        ds = load_dataset(did)
+    except DatasetValidationError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    overrides = storage.get_response_station_overrides(scenario_id) if scenario_id else {}
+    _, fleet = _get_or_init_fleet(ds, scenario_id)
+    facs = summarize_facilities_with_fleet(load_unified_facilities(ds, station_overrides=overrides), fleet)
+    counts: dict[str, int] = {}
+    for f in facs:
+        counts[f["category"]] = counts.get(f["category"], 0) + 1
+    return {
+        "dataset_id": ds.dataset_id,
+        "scenario_id": scenario_id,
+        "categories": FACILITY_STYLE,
+        "counts": counts,
+        "facilities": facs,
+        "disclaimer": "Unified organizer + local OSM facilities (fire station synthetic if absent from OSM snapshot). Simulated vehicle counts only.",
+    }
 
 
 @app.get("/api/response/stations")
@@ -895,14 +924,42 @@ def api_response_stations(
         ds = load_dataset(did)
     except DatasetValidationError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    overrides = storage.get_response_station_overrides(scenario_id) if scenario_id else {}
     stations, fleet = _get_or_init_fleet(ds, scenario_id)
+    facs = summarize_facilities_with_fleet(load_unified_facilities(ds, station_overrides=overrides), fleet)
     return {
         "dataset_id": ds.dataset_id,
         "scenario_id": scenario_id,
         "stations": summarize_stations_with_fleet(stations, fleet),
+        "facilities": facs,
+        "facility_categories": FACILITY_STYLE,
         "fleet": fleet,
         "profiles": DEFAULT_VEHICLE_PROFILES,
         "disclaimer": "Vehicle inventories, depots marked synthetic, and response speeds are hypothetical exercise parameters — not real availability or live dispatch.",
+    }
+
+
+@app.post("/api/scenarios/{scenario_id}/response/stations/{station_id}")
+def api_response_update_station(scenario_id: str, station_id: str, req: ResponseStationUpdateRequest) -> dict[str, Any]:
+    scn = storage.get_scenario(scenario_id)
+    ds = load_dataset(scn["dataset_id"])
+    overrides = dict(storage.get_response_station_overrides(scenario_id))
+    cur = dict(overrides.get(station_id, {}))
+    if req.operational is not None:
+        cur["operational"] = bool(req.operational)
+    if req.entrance_open is not None:
+        cur["entrance_open"] = bool(req.entrance_open)
+    overrides[station_id] = cur
+    storage.save_response_station_overrides(scenario_id, overrides)
+    stations, fleet = _get_or_init_fleet(ds, scenario_id)
+    facs = summarize_facilities_with_fleet(load_unified_facilities(ds, station_overrides=overrides), fleet)
+    return {
+        "scenario_id": scenario_id,
+        "station_id": station_id,
+        "overrides": overrides,
+        "stations": summarize_stations_with_fleet(stations, fleet),
+        "facilities": facs,
+        "fleet": fleet,
     }
 
 
@@ -910,12 +967,15 @@ def api_response_stations(
 def api_response_update_fleet(scenario_id: str, req: ResponseFleetRequest) -> dict[str, Any]:
     scn = storage.get_scenario(scenario_id)
     ds = load_dataset(scn["dataset_id"])
-    stations = load_response_stations(ds)
+    overrides = storage.get_response_station_overrides(scenario_id)
+    stations = load_response_stations(ds, station_overrides=overrides)
     fleet = build_default_fleet(stations, req.counts)
     storage.save_response_fleet(scenario_id, fleet)
+    facs = summarize_facilities_with_fleet(load_unified_facilities(ds, station_overrides=overrides), fleet)
     return {
         "scenario_id": scenario_id,
         "stations": summarize_stations_with_fleet(stations, fleet),
+        "facilities": facs,
         "fleet": fleet,
     }
 
@@ -975,6 +1035,10 @@ def api_response_plan(scenario_id: str, req: ResponsePlanRequest) -> dict[str, A
     storage.save_response_fleet(scenario_id, updated_fleet)
     saved = storage.save_response_plan(scenario_id, scn["revision"], snap_id, plan)
     saved["stations"] = summarize_stations_with_fleet(stations, updated_fleet)
+    saved["facilities"] = summarize_facilities_with_fleet(
+        load_unified_facilities(ds, station_overrides=storage.get_response_station_overrides(scenario_id)),
+        updated_fleet,
+    )
     saved["fleet"] = updated_fleet
     return saved
 
@@ -1005,6 +1069,10 @@ def api_response_missions(
     return {
         **plan,
         "stations": summarize_stations_with_fleet(stations, fleet),
+        "facilities": summarize_facilities_with_fleet(
+            load_unified_facilities(ds, station_overrides=storage.get_response_station_overrides(scenario_id)),
+            fleet,
+        ),
         "fleet": fleet,
         "history": history,
     }

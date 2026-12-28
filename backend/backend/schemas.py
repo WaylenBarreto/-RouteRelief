@@ -219,3 +219,9 @@ class ResponseMissionActionRequest(BaseModel):
     expected_revision: int = Field(ge=0)
     reason: str = Field(default="simulated_operator_action", max_length=200)
     available_at_sim_time: float | None = Field(default=None, ge=0.0, le=172800.0)
+
+
+class ResponseStationUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operational: bool | None = None
+    entrance_open: bool | None = None

@@ -1,10 +1,11 @@
-"""Station discovery, graph snapping, and editable synthetic emergency fleet."""
+"""Station discovery, graph snapping, entrance connectors, and editable synthetic emergency fleet."""
 from __future__ import annotations
 
 import math
 from typing import Any
 
 from backend.dataset import Dataset
+from backend.response.facilities import find_vehicle_entrance, load_unified_facilities
 from backend.response.models import DEFAULT_FLEET_COUNTS, VEHICLE_TYPES
 
 
@@ -29,139 +30,161 @@ def _make_station(
     lat: float,
     provenance: str,
     supported_types: list[str],
+    facility_id: str | None = None,
+    source: str = "synthetic",
+    overrides: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    node_id, snap_m = _snap_to_vehicle_node(ds, lon, lat)
-    sn = ds.nodes[node_id]
+    access = find_vehicle_entrance(ds, lon, lat)
+    node_id = access["graph_access_node_id"] or _snap_to_vehicle_node(ds, lon, lat)[0]
+    snap_m = access["snap_distance_m"]
+    ov = (overrides or {}).get(station_id) or (overrides or {}).get(facility_id or "") or {}
+    operational = bool(ov.get("operational", True))
+    entrance_open = bool(ov.get("entrance_open", True))
+    access_valid = bool(access["access_valid"]) and entrance_open
+    access_reason = None if access_valid else ("entrance_closed_by_operator" if not entrance_open else access["access_reason"])
     return {
         "station_id": station_id,
+        "facility_id": facility_id or station_id,
         "name": name,
         "station_type": station_type,
-        "location": {"type": "Point", "coordinates": [lon, lat]},
-        "access_coord": [sn["lon"], sn["lat"]],
+        "category": station_type,
+        "source": source,
+        "location": {"type": "Point", "coordinates": [round(float(lon), 6), round(float(lat), 6)]},
+        "entrance_coord": access["entrance_coord"],
+        "access_coord": access["access_coord"],
         "graph_access_node_id": node_id,
+        "access_edge_id": access["access_edge_id"],
         "snap_distance_m": snap_m,
-        "operational": True,
+        "driveway_connector": {
+            **access["driveway_connector"],
+            "valid": access_valid,
+            "reason": access_reason,
+        },
+        "parking_slots": access["parking_slots"],
+        "access_valid": access_valid,
+        "access_reason": access_reason,
+        "entrance_open": entrance_open,
+        "operational": operational,
         "provenance": provenance,
         "supported_vehicle_types": supported_types,
     }
 
 
-def load_response_stations(ds: Dataset) -> list[dict[str, Any]]:
-    """Return local emergency stations snapped to directed vehicle graph nodes.
+def load_response_stations(
+    ds: Dataset,
+    station_overrides: dict[str, dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Return local emergency stations snapped to directed vehicle graph nodes with
+    verified driveway connectors and distinct parking slots.
 
-    Uses real hospital/transit locations where mapped in panjim-osm and clearly
-    labels fictional/synthetic fire, police, rescue, and works depots.
+    Ambulance bases bind directly to marked hospitals from load_unified_facilities().
+    Fire engine bases bind directly to marked fire stations from load_unified_facilities().
     """
-    if ds.dataset_id == "panjim-osm":
-        return [
-            _make_station(
-                ds,
-                "ST-HOSP-CMM",
-                "CMM Hospital Base",
-                "hospital",
-                73.82662,
-                15.49355,
-                "osm_facility_location (vehicle inventory synthetic)",
-                ["ambulance"],
-            ),
-            _make_station(
-                ds,
-                "ST-HOSP-RAJ",
-                "Dr. Rajadhyaksha Hospital Base",
-                "hospital",
-                73.828703,
-                15.500421,
-                "osm_facility_location (vehicle inventory synthetic)",
-                ["ambulance"],
-            ),
-            _make_station(
-                ds,
-                "ST-FIRE-STINEZ",
-                "St. Inez Fire Station",
-                "fire_station",
-                73.81923,
-                15.49129,
-                "synthetic_depot",
-                ["fire_engine"],
-            ),
-            _make_station(
-                ds,
-                "ST-POL-CHURCH",
-                "Church Square Police Base",
-                "police_station",
-                73.82995,
-                15.49798,
-                "synthetic_depot",
-                ["police"],
-            ),
-            _make_station(
-                ds,
-                "ST-RES-ALTI",
-                "Altinho Search & Rescue Depot",
-                "rescue_depot",
-                73.82396,
-                15.49238,
-                "synthetic_depot",
-                ["rescue"],
-            ),
-            _make_station(
-                ds,
-                "ST-CLR-PATTO",
-                "Patto Works & Debris Depot",
-                "works_depot",
-                73.83438,
-                15.49679,
-                "synthetic_depot",
-                ["clearance_truck"],
-            ),
-            _make_station(
-                ds,
-                "ST-BUS-KTC",
-                "Panaji KTC Transit Depot",
-                "transit_depot",
-                73.83713,
-                15.49385,
-                "ktcl_stop_location (evac allocation synthetic)",
-                ["evac_bus"],
-            ),
-        ]
+    overrides = station_overrides or {}
+    unified = load_unified_facilities(ds, station_overrides=overrides)
+    stations: list[dict[str, Any]] = []
+    used_ids: set[str] = set()
 
-    # Generic fallback for harbor-synthetic, panjim-synthetic, or any organizer dataset
+    # Bind ALL marked hospitals & fire stations from the unified facility registry first
+    hosp_list = [f for f in unified if f["category"] == "hospital"]
+    fire_list = [f for f in unified if f["category"] == "fire_station"]
+
+    # Prefer well-known Panjim hospitals first so default fleet spawns cleanly
+    def _hosp_rank(f: dict[str, Any]) -> tuple[int, str]:
+        if f["station_id"] == "ST-HOSP-CMM":
+            return (0, f["name"])
+        if f["station_id"] == "ST-HOSP-RAJ":
+            return (1, f["name"])
+        return (2, f["name"])
+
+    hosp_list.sort(key=_hosp_rank)
+    for f in hosp_list:
+        sid = f["station_id"]
+        if sid in used_ids:
+            continue
+        used_ids.add(sid)
+        stations.append({
+            "station_id": sid,
+            "facility_id": f["facility_id"],
+            "name": f["name"] if f["name"].endswith("Base") else f"{f['name']} Base",
+            "station_type": "hospital",
+            "category": "hospital",
+            "source": f["source"],
+            "location": f["location"],
+            "entrance_coord": f["entrance_coord"],
+            "access_coord": f["access_coord"],
+            "graph_access_node_id": f["graph_access_node_id"],
+            "access_edge_id": f["access_edge_id"],
+            "snap_distance_m": f["snap_distance_m"],
+            "driveway_connector": f["driveway_connector"],
+            "parking_slots": f["parking_slots"],
+            "access_valid": f["access_valid"],
+            "access_reason": f["access_reason"],
+            "entrance_open": f["entrance_open"],
+            "operational": f["operational"],
+            "provenance": f"{f['source_label']} (vehicle inventory synthetic)",
+            "supported_vehicle_types": ["ambulance"],
+        })
+
+    for f in fire_list:
+        sid = f["station_id"]
+        if sid in used_ids:
+            continue
+        used_ids.add(sid)
+        stations.append({
+            "station_id": sid,
+            "facility_id": f["facility_id"],
+            "name": f["name"],
+            "station_type": "fire_station",
+            "category": "fire_station",
+            "source": f["source"],
+            "location": f["location"],
+            "entrance_coord": f["entrance_coord"],
+            "access_coord": f["access_coord"],
+            "graph_access_node_id": f["graph_access_node_id"],
+            "access_edge_id": f["access_edge_id"],
+            "snap_distance_m": f["snap_distance_m"],
+            "driveway_connector": f["driveway_connector"],
+            "parking_slots": f["parking_slots"],
+            "access_valid": f["access_valid"],
+            "access_reason": f["access_reason"],
+            "entrance_open": f["entrance_open"],
+            "operational": f["operational"],
+            "provenance": f"{f['source_label']} (vehicle inventory synthetic)",
+            "supported_vehicle_types": ["fire_engine"],
+        })
+
+    if ds.dataset_id == "panjim-osm":
+        stations.extend([
+            _make_station(
+                ds, "ST-POL-CHURCH", "Church Square Police Base", "police_station",
+                73.82995, 15.49798, "synthetic_depot", ["police"], source="synthetic", overrides=overrides,
+            ),
+            _make_station(
+                ds, "ST-RES-ALTI", "Altinho Search & Rescue Depot", "rescue_depot",
+                73.82396, 15.49238, "synthetic_depot", ["rescue"], source="synthetic", overrides=overrides,
+            ),
+            _make_station(
+                ds, "ST-CLR-PATTO", "Patto Works & Debris Depot", "works_depot",
+                73.83438, 15.49679, "synthetic_depot", ["clearance_truck"], source="synthetic", overrides=overrides,
+            ),
+            _make_station(
+                ds, "ST-BUS-KTC", "Panaji KTC Transit Depot", "transit_depot",
+                73.83713, 15.49385, "ktcl_stop_location (evac allocation synthetic)", ["evac_bus"], source="organizer", overrides=overrides,
+            ),
+        ])
+        return stations
+
+    # Generic fallback depots for non-Panjim datasets
     w, s, e, n = ds.manifest["bounds"]
     cx, cy = (w + e) * 0.5, (s + n) * 0.5
     dx, dy = (e - w) * 0.3, (n - s) * 0.3
-
-    stations: list[dict[str, Any]] = []
-    # Reuse any mapped hospital/clinic first
-    med_facs = [f for f in ds.facilities if f.get("service_type") in ("hospital", "clinic")]
-    if med_facs:
-        for i, mf in enumerate(med_facs[:2]):
-            stations.append(
-                _make_station(
-                    ds,
-                    f"ST-MED-{i+1}",
-                    f"{mf['name']} Base",
-                    "hospital",
-                    mf["lon"],
-                    mf["lat"],
-                    "dataset_facility (vehicle inventory synthetic)",
-                    ["ambulance"],
-                )
-            )
-    else:
-        stations.append(
-            _make_station(ds, "ST-MED-1", "Central Medical Base", "hospital", cx - dx, cy, "synthetic_depot", ["ambulance"])
-        )
-
-    stations.extend(
-        [
-            _make_station(ds, "ST-FIRE-1", "Fire Station (Synthetic)", "fire_station", cx - dx * 0.8, cy - dy * 0.6, "synthetic_depot", ["fire_engine"]),
-            _make_station(ds, "ST-POL-1", "Police Base (Synthetic)", "police_station", cx + dx * 0.2, cy + dy * 0.6, "synthetic_depot", ["police"]),
-            _make_station(ds, "ST-RES-1", "Rescue Depot (Synthetic)", "rescue_depot", cx - dx * 0.2, cy + dy * 0.7, "synthetic_depot", ["rescue"]),
-            _make_station(ds, "ST-CLR-1", "Works Depot (Synthetic)", "works_depot", cx + dx * 0.8, cy - dy * 0.5, "synthetic_depot", ["clearance_truck"]),
-            _make_station(ds, "ST-BUS-1", "Transit Depot (Synthetic)", "transit_depot", cx + dx * 0.7, cy + dy * 0.4, "synthetic_depot", ["evac_bus"]),
-        ]
-    )
+    stations.extend([
+        _make_station(ds, "ST-POL-1", "Police Base (Synthetic)", "police_station", cx + dx * 0.2, cy + dy * 0.6, "synthetic_depot", ["police"], source="synthetic", overrides=overrides),
+        _make_station(ds, "ST-RES-1", "Rescue Depot (Synthetic)", "rescue_depot", cx - dx * 0.2, cy + dy * 0.7, "synthetic_depot", ["rescue"], source="synthetic", overrides=overrides),
+        _make_station(ds, "ST-CLR-1", "Works Depot (Synthetic)", "works_depot", cx + dx * 0.8, cy - dy * 0.5, "synthetic_depot", ["clearance_truck"], source="synthetic", overrides=overrides),
+        _make_station(ds, "ST-BUS-1", "Transit Depot (Synthetic)", "transit_depot", cx + dx * 0.7, cy + dy * 0.4, "synthetic_depot", ["evac_bus"], source="synthetic", overrides=overrides),
+    ])
     return stations
 
 
@@ -169,7 +192,13 @@ def build_default_fleet(
     stations: list[dict[str, Any]],
     counts: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
-    """Create a deterministic, editable synthetic vehicle fleet placed at matching stations."""
+    """Create a deterministic, editable synthetic vehicle fleet placed at distinct parking
+    positions beside matching operational station entrances.
+
+    Strict bindings:
+      - ambulance -> hospital
+      - fire_engine -> fire_station
+    """
     target_counts = dict(DEFAULT_FLEET_COUNTS)
     if counts:
         for k, v in counts.items():
@@ -185,29 +214,62 @@ def build_default_fleet(
         "evac_bus": "EVAC",
     }
 
+    required_category = {
+        "ambulance": "hospital",
+        "fire_engine": "fire_station",
+    }
+
+    slot_cursor: dict[str, int] = {}
     fleet: list[dict[str, Any]] = []
     for vtype in VEHICLE_TYPES:
         n = target_counts.get(vtype, 0)
         if n <= 0:
             continue
-        matching_stations = [st for st in stations if vtype in st["supported_vehicle_types"]]
+        req_cat = required_category.get(vtype)
+        matching_stations = [
+            st for st in stations
+            if vtype in st["supported_vehicle_types"]
+            and (req_cat is None or st.get("station_type") == req_cat)
+        ]
+        # Prefer primary bases first (e.g. CMM + Rajadhyaksha before secondary clinics)
         if not matching_stations:
+            # Never bind ambulance to a non-hospital or fire engine to a non-fire-station
+            if req_cat is not None:
+                continue
             matching_stations = [stations[0]] if stations else []
         if not matching_stations:
             continue
+
+        # Distribute round-robin across up to 2 primary operational stations when available
+        pool = [st for st in matching_stations if st.get("operational", True) and st.get("access_valid", True)]
+        if not pool:
+            pool = matching_stations
+        spread = pool[:2] if vtype == "ambulance" else pool[:1]
+
         pref = prefix_map[vtype]
         for idx in range(n):
-            st = matching_stations[idx % len(matching_stations)]
+            st = spread[idx % len(spread)]
+            sid = st["station_id"]
+            slot_idx = slot_cursor.get(sid, 0)
+            slot_cursor[sid] = slot_idx + 1
+            slots = st.get("parking_slots") or [st["entrance_coord"]]
+            parking_coord = slots[slot_idx % len(slots)]
             vid = f"{pref}-{idx + 1:02d}"
             fleet.append(
                 {
                     "vehicle_id": vid,
                     "callsign": f"{pref} {idx + 1}",
                     "type": vtype,
-                    "station_id": st["station_id"],
+                    "station_id": sid,
+                    "home_station_id": sid,
+                    "homeStationId": sid,
+                    "home_facility_id": st.get("facility_id", sid),
                     "station_name": st["name"],
                     "initial_node_id": st["graph_access_node_id"],
                     "current_node_id": st["graph_access_node_id"],
+                    "parking_slot_index": slot_idx,
+                    "parking_coord": parking_coord,
+                    "entrance_coord": st.get("entrance_coord") or st["access_coord"],
                     "status": "available",
                     "profile_id": vtype,
                     "available_at_sim_time": 0,
@@ -225,16 +287,19 @@ def summarize_stations_with_fleet(
 ) -> list[dict[str, Any]]:
     by_st: dict[str, list[dict[str, Any]]] = {}
     for v in fleet:
-        by_st.setdefault(v["station_id"], []).append(v)
+        sid = v.get("home_station_id") or v.get("station_id")
+        by_st.setdefault(sid, []).append(v)
     out = []
     for st in stations:
         vehicles = by_st.get(st["station_id"], [])
         avail = sum(1 for v in vehicles if v["status"] == "available")
+        busy = sum(1 for v in vehicles if v["status"] not in ("available", "out_of_service"))
         out.append(
             {
                 **st,
                 "vehicle_count": len(vehicles),
                 "available_count": avail,
+                "busy_count": busy,
                 "vehicles": [v["vehicle_id"] for v in vehicles],
             }
         )

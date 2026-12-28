@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   VEHICLE_META,
+  type CivilianVehicleSummary,
   type ResponseOverlays,
   type ResponsePlanData,
   type ResponseVehicleType,
@@ -26,6 +27,8 @@ interface Props {
   trafficYield: boolean;
   onToggleTrafficYield: (v: boolean) => void;
   busy: boolean;
+  civilianVehicles?: CivilianVehicleSummary[];
+  liveDelays?: Record<string, number>;
 }
 
 const FLEET_TYPES: ResponseVehicleType[] = [
@@ -56,10 +59,13 @@ export const EmergencyResponsePanel: React.FC<Props> = ({
   trafficYield,
   onToggleTrafficYield,
   busy,
+  civilianVehicles = [],
+  liveDelays = {},
 }) => {
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [incidentFilter, setIncidentFilter] = useState<string>('all');
   const [showFleetEdit, setShowFleetEdit] = useState(false);
+  const [showCivilian, setShowCivilian] = useState(true);
 
   const fleetCounts = useMemo(() => {
     const counts: Record<string, number> = {
@@ -88,14 +94,36 @@ export const EmergencyResponsePanel: React.FC<Props> = ({
     });
   }, [responsePlan?.missions, typeFilter, incidentFilter]);
 
+  const activeMissionVehicleIds = useMemo(
+    () => new Set((responsePlan?.missions || []).filter((m) => m.status !== 'cleared').map((m) => m.vehicle_id)),
+    [responsePlan?.missions],
+  );
+
+  const parkedFleet = useMemo(
+    () => (responsePlan?.fleet || []).filter((v) => !activeMissionVehicleIds.has(v.vehicle_id)),
+    [responsePlan?.fleet, activeMissionVehicleIds],
+  );
+
   const metrics = responsePlan?.metrics;
 
   const liveStatus = (m: NonNullable<ResponsePlanData['missions']>[number]): string => {
     if (m.status === 'cleared' || m.status === 'awaiting_access' || m.status === 'assigned') return m.status;
+    const delay = liveDelays[m.vehicle_id] || 0;
     if (clockSec < m.depart_sim_s) return 'departing';
-    if (clockSec >= m.eta_sim_s) return 'arrived';
+    if (clockSec >= m.eta_sim_s + delay) return 'arrived';
     return 'en_route';
   };
+
+  // Pick one representative of each civilian GLB type first so sedan/suv/taxi/van are easy to test
+  const featuredCivilians = useMemo(() => {
+    const byType = new Map<string, CivilianVehicleSummary>();
+    for (const c of civilianVehicles) {
+      if (!byType.has(c.modelKey)) byType.set(c.modelKey, c);
+    }
+    const primary = Array.from(byType.values());
+    const rest = civilianVehicles.filter((c) => !primary.includes(c)).slice(0, 4);
+    return [...primary, ...rest];
+  }, [civilianVehicles]);
 
   return (
     <div className="stack-xs">
@@ -198,7 +226,7 @@ export const EmergencyResponsePanel: React.FC<Props> = ({
         )}
       </div>
 
-      {/* Response-Access Metrics (kept separate from Public Transport accessibility) */}
+      {/* Response-Access Metrics */}
       {metrics && (
         <div className="hud-subcard">
           <strong>Response Access Metrics</strong>
@@ -263,21 +291,24 @@ export const EmergencyResponsePanel: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Mission Cards */}
+      {/* Active Mission Cards */}
       {!missions.length ? (
         <p className="hud-hint">
           {responsePlan?.incidents?.length
             ? 'No missions match the selected filter.'
-            : 'Trigger a flood, bridge closure, or earthquake to automatically dispatch simulated emergency responders.'}
+            : 'Trigger a flood, bridge closure, or earthquake to automatically dispatch ambulances from hospitals and fire engines from fire stations.'}
         </p>
       ) : (
         <div className="stack-xs">
-          <span className="hud-mini-label">Missions ({missions.length})</span>
+          <span className="hud-mini-label">Active Missions ({missions.length})</span>
           {missions.map((m) => {
             const meta = VEHICLE_META[m.vehicle_type] || VEHICLE_META.police;
             const st = liveStatus(m);
             const isFollow = followVehicleId === m.vehicle_id;
-            const remSec = Math.max(0, Math.round(m.eta_sim_s - clockSec));
+            const delayS = Math.round(liveDelays[m.vehicle_id] || 0);
+            const effEta = m.eta_sim_s + delayS;
+            const remSec = Math.max(0, Math.round(effEta - clockSec));
+            const canReleaseUnit = m.status !== 'cleared' && !busy;
             return (
               <div
                 key={m.mission_id}
@@ -296,12 +327,12 @@ export const EmergencyResponsePanel: React.FC<Props> = ({
                 </p>
                 <div className="micro-stats">
                   <span>Dist: <b>{(m.total_length_m / 1000).toFixed(2)}km</b></span>
-                  <span>ETA: <b>{formatSecHHMM(m.eta_sim_s)}</b></span>
+                  <span>ETA: <b>{formatSecHHMM(effEta)}</b>{delayS > 2 ? <em className="txt-amber"> (+{delayS}s)</em> : null}</span>
                   <span>{st === 'arrived' ? 'On scene' : `T-${remSec}s`}</span>
                   {m.replan_count > 0 && <span className="txt-amber">R{m.replan_count}</span>}
                 </div>
                 {m.review_flags.length > 0 && (
-                  <p style={{ fontSize: 9.5, color: '#fbbf24', margin: '2px 0 0' }}>
+                  <p style={{ fontSize: 9.5, color: '#92400e', margin: '2px 0 0' }}>
                     Review: {m.review_flags[0]}
                   </p>
                 )}
@@ -309,32 +340,102 @@ export const EmergencyResponsePanel: React.FC<Props> = ({
                   <button
                     className={`hud-btn ${isFollow ? 'active-cyan' : ''}`}
                     style={{ padding: '2px 7px', fontSize: 10 }}
+                    title={isFollow ? 'Exit chase camera (leaves mission active)' : `Chase ${m.callsign} in third-person 3D view`}
                     onClick={() => onFollowVehicle(isFollow ? null : m.vehicle_id)}
                   >
-                    {isFollow ? 'Following' : 'Follow'}
+                    {isFollow ? 'Release camera' : 'Follow'}
                   </button>
                   {m.status === 'assigned' && (
                     <button
                       className="hud-btn-amber"
                       style={{ padding: '2px 7px', fontSize: 10 }}
+                      disabled={busy}
                       onClick={() => onStartMission(m.mission_id)}
                     >
                       Dispatch
                     </button>
                   )}
-                  {m.status !== 'cleared' && (
-                    <button
-                      className="hud-btn"
-                      style={{ padding: '2px 7px', fontSize: 10 }}
-                      onClick={() => onReleaseMission(m.mission_id)}
-                    >
-                      Release
-                    </button>
-                  )}
+                  <button
+                    className="hud-btn"
+                    style={{ padding: '2px 7px', fontSize: 10 }}
+                    disabled={!canReleaseUnit}
+                    title={
+                      m.status === 'cleared'
+                        ? 'Unit already released from this mission'
+                        : busy
+                          ? 'Wait for current request to finish'
+                          : 'Release this vehicle from active mission duty and mark it available'
+                    }
+                    onClick={() => onReleaseMission(m.mission_id)}
+                  >
+                    Release unit
+                  </button>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Parked / Standby Station Fleet (followable right from home hospitals / stations!) */}
+      {parkedFleet.length > 0 && (
+        <div className="stack-xs">
+          <span className="hud-mini-label">Stationed / Available Fleet ({parkedFleet.length})</span>
+          {parkedFleet.map((v) => {
+            const meta = VEHICLE_META[v.type] || VEHICLE_META.police;
+            const isFollow = followVehicleId === v.vehicle_id;
+            return (
+              <div key={v.vehicle_id} className={`er-standby-row ${isFollow ? 'selected' : ''}`}>
+                <div>
+                  <strong style={{ fontSize: 11, color: meta.color }}>
+                    {meta.icon} {v.callsign} · {meta.label}
+                  </strong>
+                  <div className="hud-hint" style={{ fontSize: 10 }}>{v.station_name} · {v.status.replace('_', ' ')}</div>
+                </div>
+                <button
+                  className={`hud-btn ${isFollow ? 'active-cyan' : ''}`}
+                  style={{ padding: '2px 7px', fontSize: 10 }}
+                  onClick={() => onFollowVehicle(isFollow ? null : v.vehicle_id)}
+                >
+                  {isFollow ? 'Release camera' : 'Follow'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Live Civilian Traffic (mixed GLB sedan/suv/taxi/van) */}
+      {featuredCivilians.length > 0 && (
+        <div className="hud-subcard">
+          <div className="row-between">
+            <strong>Civilian Traffic ({civilianVehicles.length})</strong>
+            <button className="btn-reset-link" onClick={() => setShowCivilian((v) => !v)}>
+              {showCivilian ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {showCivilian && (
+            <div className="stack-xs" style={{ marginTop: 4 }}>
+              {featuredCivilians.map((c) => {
+                const isFollow = followVehicleId === c.vehicleId;
+                return (
+                  <div key={c.vehicleId} className={`er-standby-row ${isFollow ? 'selected' : ''}`}>
+                    <div>
+                      <strong style={{ fontSize: 11 }}>{c.label} ({c.modelKey.toUpperCase()})</strong>
+                      <div className="hud-hint" style={{ fontSize: 10 }}>{c.speedKmh} km/h · {c.status}</div>
+                    </div>
+                    <button
+                      className={`hud-btn ${isFollow ? 'active-cyan' : ''}`}
+                      style={{ padding: '2px 7px', fontSize: 10 }}
+                      onClick={() => onFollowVehicle(isFollow ? null : c.vehicleId)}
+                    >
+                      {isFollow ? 'Release camera' : 'Follow'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

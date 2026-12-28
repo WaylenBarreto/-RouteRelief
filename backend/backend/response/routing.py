@@ -658,9 +658,23 @@ def plan_response_missions(
         excl = excluded_by_type.get(vtype, {})
         slot_opts: list[dict[str, Any]] = []
         had_width_excl = any("width_restricted" in r or "unsuitable" in r for r in excl.values())
+        station_reject_reasons: list[str] = []
+
+        # Count open incident edges around each node so closed entrances are caught immediately
+        def _has_open_departure(node_id: str) -> bool:
+            return len(adj.get(node_id, [])) > 0
 
         for v in compatible:
             vid = v["vehicle_id"]
+            st = st_map.get(v.get("home_station_id") or v["station_id"], {})
+            # Enforce ambulance->hospital and fire_engine->fire_station home base binding
+            if vtype == "ambulance" and st and st.get("station_type") != "hospital":
+                station_reject_reasons.append("missing_hospital_base")
+                continue
+            if vtype == "fire_engine" and st and st.get("station_type") != "fire_station":
+                station_reject_reasons.append("missing_fire_station_base")
+                continue
+
             # Respect active in-flight position when replanning after a secondary disaster!
             pos_override = (active_vehicle_positions or {}).get(vid)
             prev_m = existing_by_veh.get(vid)
@@ -668,6 +682,7 @@ def plan_response_missions(
             replan_count = 0
             depart_base = max(float(current_sim_time_sec), float(v.get("available_at_sim_time", 0.0)))
             prep_s = float(prof["prep_sec"])
+            is_in_field = False
 
             if pos_override and pos_override.get("node_id") in dataset.nodes:
                 origin_node = pos_override["node_id"]
@@ -675,23 +690,56 @@ def plan_response_missions(
                 prep_s = 0.0  # already mobilized in field
                 depart_base = float(current_sim_time_sec)
                 replan_count = int(prev_m.get("replan_count", 0)) + 1 if prev_m else 1
+                is_in_field = True
             elif prev_m and prev_m.get("incident_id") == inc["incident_id"] and prev_m.get("origin_node_id") in dataset.nodes:
                 origin_node = prev_m["origin_node_id"]
                 depart_base = float(prev_m.get("depart_sim_s", depart_base))
                 prep_s = 0.0
                 replan_count = int(prev_m.get("replan_count", 0)) + (1 if prev_m.get("route_revision") != revision else 0)
             else:
+                # Fresh base dispatch: require operational station + valid vehicle entrance/connector!
+                if st and not st.get("operational", True):
+                    station_reject_reasons.append("station_offline")
+                    continue
+                if st and not st.get("access_valid", True):
+                    station_reject_reasons.append(st.get("access_reason") or "entrance_closed")
+                    continue
                 origin_node = v["initial_node_id"]
+                if not _has_open_departure(origin_node):
+                    station_reject_reasons.append("entrance_closed_by_disruption")
+                    continue
+
+            # Add brief driveway exit time when departing from a parked bay at a station
+            driveway_coords: list[list[float]] = []
+            driveway_len_m = 0.0
+            driveway_dur_s = 0.0
+            if not is_in_field and st:
+                park_c = v.get("parking_coord") or st.get("entrance_coord")
+                ent_c = st.get("entrance_coord") or st.get("access_coord")
+                acc_c = st.get("access_coord")
+                raw_drive = [c for c in (park_c, ent_c, acc_c) if c and len(c) >= 2]
+                for c in raw_drive:
+                    if not driveway_coords or driveway_coords[-1] != c:
+                        driveway_coords.append(list(c))
+                if len(driveway_coords) >= 2:
+                    for di in range(len(driveway_coords) - 1):
+                        c0, c1 = driveway_coords[di], driveway_coords[di + 1]
+                        dx = (c1[0] - c0[0]) * 111320.0 * math.cos(math.radians((c0[1] + c1[1]) * 0.5))
+                        dy = (c1[1] - c0[1]) * 110540.0
+                        driveway_len_m += math.hypot(dx, dy)
+                    if driveway_len_m > 1.0:
+                        driveway_dur_s = max(2.0, driveway_len_m / 4.2)  # slow safe driveway egress (~15 km/h)
 
             depart_sim_s = depart_base + prep_s
+            road_depart_sim_s = depart_sim_s + driveway_dur_s
 
             # Evaluate every reachable staging point & choose earliest arrival for this vehicle
             best_for_veh: dict[str, Any] | None = None
             for sp in staging_pts:
-                path = shortest_vehicle_path(dataset, origin_node, sp["node_id"], adj, depart_sim_s=depart_sim_s)
+                path = shortest_vehicle_path(dataset, origin_node, sp["node_id"], adj, depart_sim_s=road_depart_sim_s)
                 if path is None:
                     continue
-                eta_sim_s = depart_sim_s + path["duration_s"]
+                eta_sim_s = road_depart_sim_s + path["duration_s"]
                 if best_for_veh is None or eta_sim_s < best_for_veh["eta_sim_s"]:
                     best_for_veh = {
                         "vehicle_id": vid,
@@ -704,14 +752,20 @@ def plan_response_missions(
                         "replan_from_node_id": replan_from_node,
                         "replan_count": replan_count,
                         "prep_sec": prep_s,
+                        "driveway_coords": driveway_coords if driveway_len_m > 1.0 else [],
+                        "driveway_len_m": round(driveway_len_m, 2),
+                        "driveway_dur_s": round(driveway_dur_s, 2),
                     }
             if best_for_veh is not None:
                 slot_opts.append(best_for_veh)
 
         if not slot_opts:
-            slot_fail_reasons[si] = (
-                "isolated_or_width_restricted" if had_width_excl else "isolated_from_all_bases"
-            )
+            if station_reject_reasons:
+                slot_fail_reasons[si] = station_reject_reasons[0]
+            elif had_width_excl:
+                slot_fail_reasons[si] = "isolated_or_width_restricted"
+            else:
+                slot_fail_reasons[si] = "isolated_from_all_bases"
         options_per_slot.append(slot_opts)
 
     assigned_map, _ = _best_assignment_min_weighted_eta(slots, options_per_slot, [v["vehicle_id"] for v in fleet])
@@ -740,6 +794,36 @@ def plan_response_missions(
             if pick["replan_count"] > 0 and auto_response:
                 status = "en_route"
             origin_node_obj = dataset.nodes.get(pick["origin_node_id"], {})
+            drive_coords = pick.get("driveway_coords") or []
+            drive_len_m = float(pick.get("driveway_len_m") or 0.0)
+            drive_dur_s = float(pick.get("driveway_dur_s") or 0.0)
+            full_legs = list(path["legs"])
+            full_coords = list(path["route_geometry"]["coordinates"])
+            total_len_m = float(path["length_m"])
+            if len(drive_coords) >= 2 and drive_len_m > 1.0:
+                drive_leg = {
+                    "edge_id": f"DRIVEWAY-{v['station_id']}",
+                    "name": f"{st.get('name', v['station_id'])} driveway",
+                    "highway": "driveway",
+                    "bridge_id": None,
+                    "layer": 0,
+                    "geometry": {"type": "LineString", "coordinates": drive_coords},
+                    "length_m": round(drive_len_m, 2),
+                    "duration_s": round(drive_dur_s, 2),
+                    "enter_sim_time": round(pick["depart_sim_s"], 2),
+                    "exit_sim_time": round(pick["depart_sim_s"] + drive_dur_s, 2),
+                    "is_driveway": True,
+                }
+                full_legs = [drive_leg] + full_legs
+                merged_coords: list[list[float]] = []
+                for c in drive_coords + full_coords:
+                    if not merged_coords or merged_coords[-1] != c:
+                        merged_coords.append(list(c))
+                full_coords = merged_coords
+                total_len_m += drive_len_m
+
+            full_duration_s = round(float(path["duration_s"]) + drive_dur_s, 2)
+            home_sid = v.get("home_station_id") or v["station_id"]
             missions.append(
                 {
                     "mission_id": mission_id,
@@ -751,10 +835,15 @@ def plan_response_missions(
                     "vehicle_label": prof["label"],
                     "route_color": prof["route_color"],
                     "asset_key": prof["asset_key"],
-                    "origin_station_id": v["station_id"],
-                    "origin_station_name": st.get("name", v["station_id"]),
+                    "origin_station_id": home_sid,
+                    "home_station_id": home_sid,
+                    "homeStationId": home_sid,
+                    "origin_station_name": st.get("name", home_sid),
                     "origin_node_id": pick["origin_node_id"],
                     "station_coord": st.get("location", {}).get("coordinates") or [origin_node_obj.get("lon"), origin_node_obj.get("lat")],
+                    "entrance_coord": st.get("entrance_coord") or st.get("access_coord") or [origin_node_obj.get("lon"), origin_node_obj.get("lat")],
+                    "parking_coord": v.get("parking_coord") or st.get("entrance_coord") or st.get("access_coord") or [origin_node_obj.get("lon"), origin_node_obj.get("lat")],
+                    "driveway_geometry": {"type": "LineString", "coordinates": drive_coords} if len(drive_coords) >= 2 else None,
                     "destination_staging_id": sp["staging_id"],
                     "destination_staging_label": sp["label"],
                     "staging_node_id": sp["node_id"],
@@ -762,10 +851,10 @@ def plan_response_missions(
                     "snapshot_id": snapshot_id,
                     "route_revision": revision,
                     "directed_edge_ids": path["directed_edge_ids"],
-                    "route_geometry": path["route_geometry"],
-                    "legs": path["legs"],
-                    "total_length_m": path["length_m"],
-                    "duration_s": path["duration_s"],
+                    "route_geometry": {"type": "LineString", "coordinates": full_coords},
+                    "legs": full_legs,
+                    "total_length_m": round(total_len_m, 2),
+                    "duration_s": full_duration_s,
                     "prep_sec": pick["prep_sec"],
                     "depart_sim_s": pick["depart_sim_s"],
                     "eta_sim_s": pick["eta_sim_s"],

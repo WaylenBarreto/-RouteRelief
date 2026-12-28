@@ -147,6 +147,12 @@ class Storage:
                     updated_at TEXT NOT NULL,
                     FOREIGN KEY(scenario_id) REFERENCES scenarios(scenario_id)
                 );
+                CREATE TABLE IF NOT EXISTS response_station_overrides (
+                    scenario_id TEXT PRIMARY KEY,
+                    overrides_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(scenario_id) REFERENCES scenarios(scenario_id)
+                );
                 CREATE TABLE IF NOT EXISTS response_plans (
                     plan_id TEXT PRIMARY KEY,
                     scenario_id TEXT NOT NULL,
@@ -482,6 +488,22 @@ class Storage:
                 "INSERT INTO response_fleet(scenario_id, fleet_json, updated_at) VALUES(?,?,?) "
                 "ON CONFLICT(scenario_id) DO UPDATE SET fleet_json=excluded.fleet_json, updated_at=excluded.updated_at",
                 (scenario_id, json.dumps(fleet), _now_iso()),
+            )
+
+    def get_response_station_overrides(self, scenario_id: str) -> dict[str, dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            row = conn.execute(
+                "SELECT overrides_json FROM response_station_overrides WHERE scenario_id=?",
+                (scenario_id,),
+            ).fetchone()
+            return json.loads(row["overrides_json"]) if row else {}
+
+    def save_response_station_overrides(self, scenario_id: str, overrides: dict[str, dict[str, Any]]) -> None:
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                "INSERT INTO response_station_overrides(scenario_id, overrides_json, updated_at) VALUES(?,?,?) "
+                "ON CONFLICT(scenario_id) DO UPDATE SET overrides_json=excluded.overrides_json, updated_at=excluded.updated_at",
+                (scenario_id, json.dumps(overrides), _now_iso()),
             )
 
     def save_response_plan(
