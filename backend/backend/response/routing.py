@@ -407,6 +407,48 @@ def derive_incidents_from_mask(
                     "source_event_ids": [ev.event_id] if ev.event_id else [],
                 }
             )
+        elif ev.kind == "facility_incident":
+            inc_type = ev.incident_type or "fire"
+            poly_wgs = {"type": "Polygon", "coordinates": [ev.polygon]} if ev.polygon else None
+            inc_id = _deterministic_id("INC-FAC", f"{scenario_id}:{ev.facility_id or ev.target}:{inc_type}:{idx}")
+            f_polys = [poly_wgs] if (poly_wgs and inc_type in ("flood", "collapse", "earthquake")) else []
+            staging = _derive_staging_points(dataset, mask, affected_segs, f_polys, inc_id)
+            if inc_type == "fire":
+                req = {"ambulance": 1, "fire_engine": 1, "police": 1, "rescue": 1, "clearance_truck": 0, "evac_bus": 1}
+                urgency, u_w = "critical", 1.55
+            elif inc_type in ("earthquake", "collapse"):
+                req = {"ambulance": 2, "fire_engine": 1, "police": 1, "rescue": 1, "clearance_truck": 1, "evac_bus": 1}
+                urgency, u_w = "critical", 1.65
+            elif inc_type == "flood":
+                req = {"ambulance": 1, "fire_engine": 1, "police": 1, "rescue": 1, "clearance_truck": 0, "evac_bus": 1}
+                urgency, u_w = "high", 1.3
+            elif inc_type == "evacuation":
+                req = {"ambulance": 1, "fire_engine": 0, "police": 1, "rescue": 0, "clearance_truck": 0, "evac_bus": 1}
+                urgency, u_w = "high", 1.25
+            else:
+                req = {"ambulance": 0, "fire_engine": 0, "police": 1, "rescue": 0, "clearance_truck": 0, "evac_bus": 0}
+                urgency, u_w = "medium", 1.0
+            incidents.append(
+                {
+                    "incident_id": inc_id,
+                    "scenario_id": scenario_id,
+                    "event_revision": revision,
+                    "kind": "facility_incident",
+                    "facility_id": ev.facility_id or ev.target,
+                    "incident_type": inc_type,
+                    "title": sum_item.get("label") or f"Facility {inc_type.replace('_', ' ')}",
+                    "urgency": urgency,
+                    "urgency_weight": u_w,
+                    "hazard_geometry": poly_wgs,
+                    "affected_segment_ids": sorted(set(affected_segs)),
+                    "required_vehicle_counts": req,
+                    "staging_points": staging,
+                    "candidate_staging_point_ids": [sp["staging_id"] for sp in staging],
+                    "reachable": len(staging) > 0,
+                    "creation_sim_time": default_sim_time,
+                    "source_event_ids": [ev.event_id] if ev.event_id else [],
+                }
+            )
         elif ev.kind in ("bridge_close", "link_close", "edge_close"):
             inc_id = _deterministic_id("INC-INF", f"{scenario_id}:{ev.kind}:{ev.target}")
             staging = _derive_staging_points(dataset, mask, affected_segs, [], inc_id)

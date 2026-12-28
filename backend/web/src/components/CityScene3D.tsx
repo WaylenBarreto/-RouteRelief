@@ -73,6 +73,14 @@ import type {
   ResponseStation,
   ResponseVehicle,
 } from '../simulation/response/types';
+import {
+  DIVERSION_ROUTE_COLORS,
+  type AlternativeRoutesResponse,
+  type EvacuationPlan,
+  type HeatmapMode,
+  type RedistributionResponse,
+  type RouteFocusMode,
+} from '../simulation/diversion/types';
 
 interface Props {
   manifest: DatasetManifest;
@@ -110,6 +118,23 @@ interface Props {
   selectedFacilityId?: string | null;
   onSelectFacility?: (facilityId: string) => void;
   focusFacilitySeq?: { seq: number; coord: LonLat; zoom?: number } | null;
+  /** Dynamic diversion, 7-color route overlays, heatmap & evacuation props */
+  diversionComparison?: AlternativeRoutesResponse | null;
+  redistribution?: RedistributionResponse | null;
+  evacuationPlan?: EvacuationPlan | null;
+  routeFocusMode?: RouteFocusMode;
+  heatmapMode?: HeatmapMode;
+  autoDiversion?: boolean;
+  applyDiversionSeq?: { seq: number; clear?: boolean } | null;
+  focusRouteBoundsSeq?: { seq: number; coords: LonLat[] } | null;
+  onLiveTrafficStats?: (stats: {
+    activeVehicles: number;
+    vehiclesRerouted: number;
+    noRouteCount: number;
+    avgSpeedKmh: number;
+    roadsOverCapacity: number;
+  }) => void;
+  onSelectVehicleForComparison?: (vehicleId: string) => void;
 }
 
 interface ProjectedRoute {
@@ -447,6 +472,16 @@ export const CityScene3D: React.FC<Props> = ({
   selectedFacilityId,
   onSelectFacility,
   focusFacilitySeq,
+  diversionComparison,
+  redistribution,
+  evacuationPlan,
+  routeFocusMode = 'all',
+  heatmapMode = 'off',
+  autoDiversion = true,
+  applyDiversionSeq,
+  focusRouteBoundsSeq,
+  onLiveTrafficStats,
+  onSelectVehicleForComparison,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -475,6 +510,10 @@ export const CityScene3D: React.FC<Props> = ({
   onDelaysRef.current = onLiveDelaysUpdate;
   const onSelectFacilityRef = useRef(onSelectFacility);
   onSelectFacilityRef.current = onSelectFacility;
+  const onLiveTrafficStatsRef = useRef(onLiveTrafficStats);
+  onLiveTrafficStatsRef.current = onLiveTrafficStats;
+  const onSelectVehCompRef = useRef(onSelectVehicleForComparison);
+  onSelectVehCompRef.current = onSelectVehicleForComparison;
 
   const followCamRef = useRef<FollowCameraController>(new FollowCameraController());
   const trafficRef = useRef<RealisticTrafficEngine>(new RealisticTrafficEngine());
@@ -492,12 +531,15 @@ export const CityScene3D: React.FC<Props> = ({
   // Live followable pose cache for debug/inspection
   const livePosesRef = useRef<Map<string, FollowPose>>(new Map());
   const respMotionRef = useRef<Map<string, RespMotionState>>(new Map());
+  const divLayerCountsRef = useRef({ orig: 0, alts: 0, evac: 0, heatmap: 0, facInc: 0 });
 
   const stateRef = useRef({
     routes: [] as ProjectedRoute[],
     floodPolys: [] as LonLat[][],
     floodPolysM: [] as [number, number][][],
     closedSegsM: [] as [number, number, number, number][],
+    congestedSegsM: [] as [number, number, number, number][],
+    diversionChevrons: [] as { pts: THREE.Vector2[]; cum: number[]; total: number; colorHex: number; speed: number }[],
     hazardPoints: [] as { coord: LonLat; headingRad: number; label: string }[],
     phase,
     clockSec,
@@ -730,6 +772,22 @@ export const CityScene3D: React.FC<Props> = ({
       const [bx, by] = proj.toM(cs[cs.length - 1][0], cs[cs.length - 1][1]);
       return [ax, ay, bx, by];
     });
+    // Also record congested road segments (orange) so civilian traffic slows & redistributes around them
+    const congIds = new Set(maskSummary?.congested_segment_ids || []);
+    const congM: [number, number, number, number][] = [];
+    if (congIds.size > 0 && features) {
+      for (const f of features.features) {
+        if (f.geometry.type !== 'LineString') continue;
+        const sid = String(f.id || f.properties.id);
+        if (!congIds.has(sid)) continue;
+        const cs = (f.geometry as { type: 'LineString'; coordinates: LonLat[] }).coordinates;
+        if (cs.length < 2) continue;
+        const [ax, ay] = proj.toM(cs[0][0], cs[0][1]);
+        const [bx, by] = proj.toM(cs[cs.length - 1][0], cs[cs.length - 1][1]);
+        congM.push([ax, ay, bx, by]);
+      }
+    }
+    stateRef.current.congestedSegsM = congM;
     versionRef.current.flood++;
   }, [phase, maskSummary, closedSegs, proj]);
 
@@ -881,6 +939,11 @@ export const CityScene3D: React.FC<Props> = ({
           rr_active: { type: 'geojson', data: EMPTY_FC as any },
           rr_shuttle: { type: 'geojson', data: EMPTY_FC as any },
           rr_resp_routes: { type: 'geojson', data: EMPTY_FC as any },
+          rr_heatmap: { type: 'geojson', data: EMPTY_FC as any },
+          rr_diversion_orig: { type: 'geojson', data: EMPTY_FC as any },
+          rr_diversion_alts: { type: 'geojson', data: EMPTY_FC as any },
+          rr_evacuation: { type: 'geojson', data: EMPTY_FC as any },
+          rr_fac_incident_zone: { type: 'geojson', data: EMPTY_FC as any },
           rr_driveways: { type: 'geojson', data: EMPTY_FC as any },
           rr_flood: { type: 'geojson', data: EMPTY_FC as any },
           rr_debris: { type: 'geojson', data: EMPTY_FC as any },
@@ -963,8 +1026,41 @@ export const CityScene3D: React.FC<Props> = ({
           { id: 'rr-shuttle-glow', type: 'line', source: 'rr_shuttle', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff9d00', 'line-width': 18, 'line-blur': 10, 'line-opacity': 0.5 } },
           { id: 'rr-shuttle-core', type: 'line', source: 'rr_shuttle', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffd166', 'line-width': 5.8, 'line-opacity': 0.96 } },
           { id: 'rr-driveways', type: 'line', source: 'rr_driveways', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4.0, 'line-dasharray': [1.6, 1.2], 'line-opacity': 0.94 } },
-          { id: 'rr-resp-glow', type: 'line', source: 'rr_resp_routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 14, 'line-blur': 6, 'line-opacity': 0.45 } },
-          { id: 'rr-resp-core', type: 'line', source: 'rr_resp_routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4.8, 'line-opacity': 0.95 } },
+          // Dynamic before/after/live traffic congestion heatmap
+          { id: 'rr-heatmap-glow', type: 'line', source: 'rr_heatmap', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 8, 17, 22], 'line-blur': 6, 'line-opacity': 0.58 } },
+          { id: 'rr-heatmap-core', type: 'line', source: 'rr_heatmap', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 3.5, 17, 9], 'line-opacity': 0.9 } },
+          // Facility disaster highlight zone polygon
+          { id: 'rr-fac-inc-fill', type: 'fill', source: 'rr_fac_incident_zone', paint: { 'fill-color': '#EF4444', 'fill-opacity': 0.22 } },
+          { id: 'rr-fac-inc-rim', type: 'line', source: 'rr_fac_incident_zone', paint: { 'line-color': '#F97316', 'line-width': 3.5, 'line-dasharray': [2, 1.5], 'line-opacity': 0.95 } },
+          // Original affected route (faded dashed red/orange so user sees WHY vehicle diverted!)
+          { id: 'rr-div-orig-casing', type: 'line', source: 'rr_diversion_orig', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.45 } },
+          { id: 'rr-div-orig-core', type: 'line', source: 'rr_diversion_orig', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4.8, 'line-dasharray': [2.2, 1.8], 'line-opacity': 0.78 } },
+          // Alternative routes (Blue = Recommended, Purple = Secondary) with crisp white outlines & labels!
+          { id: 'rr-div-alt-casing', type: 'line', source: 'rr_diversion_alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 11, 'line-opacity': 0.85 } },
+          { id: 'rr-div-alt-glow', type: 'line', source: 'rr_diversion_alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 18, 'line-blur': 7, 'line-opacity': 0.4 } },
+          { id: 'rr-div-alt-core', type: 'line', source: 'rr_diversion_alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 6.0, 'line-opacity': 0.98 } },
+          {
+            id: 'rr-div-alt-labels',
+            type: 'symbol',
+            source: 'rr_diversion_alts',
+            layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'label'], 'text-size': 11, 'text-offset': [0, -1.0], 'text-keep-upright': true },
+            paint: { 'text-color': '#0f172a', 'text-halo-color': '#ffffff', 'text-halo-width': 2.0 },
+          },
+          // Intelligent Evacuation routes (Cyan #06B6D4)
+          { id: 'rr-evac-casing', type: 'line', source: 'rr_evacuation', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 10.5, 'line-opacity': 0.88 } },
+          { id: 'rr-evac-glow', type: 'line', source: 'rr_evacuation', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': DIVERSION_ROUTE_COLORS.evacuation, 'line-width': 18, 'line-blur': 7, 'line-opacity': 0.45 } },
+          { id: 'rr-evac-core', type: 'line', source: 'rr_evacuation', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': DIVERSION_ROUTE_COLORS.evacuation, 'line-width': 5.8, 'line-opacity': 0.98 } },
+          {
+            id: 'rr-evac-labels',
+            type: 'symbol',
+            source: 'rr_evacuation',
+            layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'label'], 'text-size': 11, 'text-offset': [0, -1.0], 'text-keep-upright': true },
+            paint: { 'text-color': '#083344', 'text-halo-color': '#ecfeff', 'text-halo-width': 2.0 },
+          },
+          // Emergency vehicle access corridor (Yellow #EAB308 with crisp dark outline!)
+          { id: 'rr-resp-casing', type: 'line', source: 'rr_resp_routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0f172a', 'line-width': 9.5, 'line-opacity': 0.55 } },
+          { id: 'rr-resp-glow', type: 'line', source: 'rr_resp_routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': DIVERSION_ROUTE_COLORS.emergency, 'line-width': 16, 'line-blur': 6, 'line-opacity': 0.42 } },
+          { id: 'rr-resp-core', type: 'line', source: 'rr_resp_routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': DIVERSION_ROUTE_COLORS.emergency, 'line-width': 5.2, 'line-opacity': 0.98 } },
           { id: 'rr-closed-glow', type: 'line', source: 'rr_closed', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff2222', 'line-width': 18, 'line-blur': 8, 'line-opacity': 0.5 } },
           { id: 'rr-closed-core', type: 'line', source: 'rr_closed', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff4848', 'line-width': 6.0, 'line-dasharray': [2.2, 1.4], 'line-opacity': 0.98 } },
           // Facility cluster circles
@@ -1287,30 +1383,51 @@ export const CityScene3D: React.FC<Props> = ({
           }
         }
 
-        // 3. Rebuild route chevron arrows
+        // 3. Rebuild animated chevron arrows for active transit + diversion/evacuation/emergency routes
         if (ctx.vRoutes !== versionRef.current.routes) {
           ctx.vRoutes = versionRef.current.routes;
           while (ctx.arrowGroup.children.length) ctx.arrowGroup.remove(ctx.arrowGroup.children[0]);
           ctx.chevrons.length = 0;
           st.routes.forEach((r, rIdx) => {
             if (r.kind === 'suspended' || r.total < 90) return;
-            const count = r.kind === 'shuttle' ? Math.min(20, Math.max(6, Math.floor(r.total / 95))) : Math.min(8, Math.max(3, Math.floor(r.total / 340)));
+            const count = r.kind === 'shuttle' ? Math.min(18, Math.max(5, Math.floor(r.total / 100))) : Math.min(6, Math.max(3, Math.floor(r.total / 360)));
             const col = r.kind === 'shuttle' ? 0xffe066 : r.colorHex;
             for (let k = 0; k < count; k++) {
-              const ch = createChevronMesh(col, r.kind === 'shuttle' ? 14 : 10);
-              ch.position.z = r.kind === 'shuttle' ? 0.6 : 0.4;
+              const ch = createChevronMesh(col, r.kind === 'shuttle' ? 13 : 9.5);
+              ch.position.z = 0.25;
               ctx.arrowGroup.add(ch);
-              ctx.chevrons.push({ mesh: ch, routeIdx: rIdx, offsetFrac: k / count });
+              ctx.chevrons.push({ mesh: ch, routeIdx: rIdx, offsetFrac: k / count, divIdx: -1 });
+            }
+          });
+          // Also add directional chevrons along blue/purple alternatives, cyan evacuation & yellow emergency routes!
+          st.diversionChevrons.forEach((dr, dIdx) => {
+            if (dr.total < 60) return;
+            const count = Math.min(14, Math.max(3, Math.floor(dr.total / 115)));
+            for (let k = 0; k < count; k++) {
+              const ch = createChevronMesh(dr.colorHex, 11.5);
+              ch.position.z = 0.35;
+              ctx.arrowGroup.add(ch);
+              ctx.chevrons.push({ mesh: ch, routeIdx: -1, offsetFrac: k / count, divIdx: dIdx });
             }
           });
         }
         for (const ch of ctx.chevrons) {
+          if (ch.divIdx >= 0) {
+            const dr = st.diversionChevrons[ch.divIdx];
+            if (!dr) continue;
+            const speedFrac = dr.speed / Math.max(90, dr.total);
+            const f = (ch.offsetFrac + t * speedFrac) % 1;
+            samplePts(dr.pts, dr.cum, dr.total, f * dr.total, tmpPos);
+            ch.mesh.position.set(tmpPos.x, tmpPos.y, 0.35);
+            ch.mesh.rotation.z = tmpPos.headingRad;
+            continue;
+          }
           const r = st.routes[ch.routeIdx];
           if (!r) continue;
           const speedFrac = (r.kind === 'shuttle' ? 88 : 58) / Math.max(120, r.total);
           const f = (ch.offsetFrac + t * speedFrac) % 1;
           samplePts(r.pts, r.cum, r.total, f * r.total, tmpPos);
-          ch.mesh.position.set(tmpPos.x, tmpPos.y, r.kind === 'shuttle' ? 0.6 : 0.4);
+          ch.mesh.position.set(tmpPos.x, tmpPos.y, 0.25);
           ch.mesh.rotation.z = tmpPos.headingRad;
         }
 
@@ -1680,10 +1797,10 @@ export const CityScene3D: React.FC<Props> = ({
         }
         if (activeVehicleStatesRef) activeVehicleStatesRef.current = liveNodeStates;
 
-        // 6. Step realistic civilian GLB traffic (mixed sedan, suv, taxi, van!)
+        // 6. Step realistic civilian GLB traffic (mixed sedan, suv, taxi, van!) with congestion & diversion
         const traffic = trafficRef.current;
         if (traffic.agents.length > 0) {
-          traffic.step(dt, st.floodPolysM, st.closedSegsM, emergencyAvoidPositions);
+          traffic.step(dt, st.floodPolysM, st.closedSegsM, emergencyAvoidPositions, st.congestedSegsM);
           const camCenter = map.getCenter();
           const [camCX, camCY] = localProj.toM(camCenter.lng, camCenter.lat);
 
@@ -1712,14 +1829,18 @@ export const CityScene3D: React.FC<Props> = ({
               lengthM: ag.lengthM,
               heightM: 1.65,
               isHeavy: false,
-              statusText: ag.stoppedAtHazard
-                ? 'STOPPED (HAZARD)'
-                : ag.waitingAtJunction
-                  ? 'STOP LINE (YIELD)'
-                  : ag.queueing
-                    ? 'QUEUEING'
-                    : 'DRIVING',
-              color: ag.modelKey === 'taxi' ? '#eab308' : '#38bdf8',
+              statusText: ag.noRouteAvailable
+                ? 'NO ROUTE AVAILABLE'
+                : ag.stoppedAtHazard
+                  ? 'STOPPED (HAZARD)'
+                  : ag.diverted
+                    ? 'DIVERTED (ALT ROUTE)'
+                    : ag.waitingAtJunction
+                      ? 'STOP LINE (YIELD)'
+                      : ag.queueing
+                        ? 'QUEUEING'
+                        : 'DRIVING',
+              color: ag.noRouteAvailable ? '#EF4444' : ag.diverted ? '#3B82F6' : ag.modelKey === 'taxi' ? '#eab308' : '#38bdf8',
             });
           }
         }
@@ -1876,9 +1997,12 @@ export const CityScene3D: React.FC<Props> = ({
                 label: a.label,
                 modelKey: a.modelKey,
                 speedKmh: Math.round(a.pose.speedMps * 3.6),
-                status: a.stoppedAtHazard ? 'hazard stop' : a.waitingAtJunction ? 'stop line' : a.queueing ? 'queueing' : 'driving',
+                status: a.noRouteAvailable ? 'NO ROUTE AVAILABLE' : a.stoppedAtHazard ? 'hazard stop' : a.diverted ? 'diverted' : a.waitingAtJunction ? 'stop line' : a.queueing ? 'queueing' : 'driving',
               })),
             );
+          }
+          if (onLiveTrafficStatsRef.current) {
+            onLiveTrafficStatsRef.current(traffic.getLiveTrafficStats());
           }
           if (onDelaysRef.current) {
             onDelaysRef.current(delaysOut);
@@ -1955,6 +2079,7 @@ export const CityScene3D: React.FC<Props> = ({
           }
         }
         if (bestVid) {
+          onSelectVehCompRef.current?.(bestVid);
           onFollowVehicleRef.current?.(bestVid);
           return;
         }
@@ -1991,6 +2116,8 @@ export const CityScene3D: React.FC<Props> = ({
       }),
       follow: (vid: string | null) => onFollowVehicleRef.current?.(vid),
       getVehiclePose: (vid: string) => livePosesRef.current.get(vid) || null,
+      getTrafficStats: () => trafficRef.current.getLiveTrafficStats(),
+      getDiversionLayersCount: () => ({ ...divLayerCountsRef.current }),
     };
 
     return () => {
@@ -2194,6 +2321,170 @@ export const CityScene3D: React.FC<Props> = ({
             )
           : [],
     });
+    // Sync dynamic diversion, evacuation, facility incident & heatmap GeoJSON overlays!
+    const origFeatures: any[] = [];
+    const altFeatures: any[] = [];
+    const evacFeatures: any[] = [];
+    const facIncFeatures: any[] = [];
+    const divChevrons: { pts: THREE.Vector2[]; cum: number[]; total: number; colorHex: number; speed: number }[] = [];
+
+    const addChev = (coords: LonLat[], colorHexStr: string, speed: number) => {
+      if (coords.length < 2) return;
+      const pr = projectCoords(coords, proj.toM);
+      if (pr.total >= 50) {
+        divChevrons.push({ ...pr, colorHex: parseHexColor(colorHexStr, 0x3b82f6), speed });
+      }
+    };
+
+    const showOrig = routeFocusMode === 'all' || routeFocusMode === 'original' || routeFocusMode === 'compare';
+    const showAlt1 = routeFocusMode === 'all' || routeFocusMode === 'alt1' || routeFocusMode === 'compare';
+    const showAlt2 = routeFocusMode === 'all' || routeFocusMode === 'alt2' || routeFocusMode === 'compare';
+    const showEvac = routeFocusMode === 'all' || routeFocusMode === 'evac' || routeFocusMode === 'compare';
+
+    if (diversionComparison) {
+      const orig = diversionComparison.original_route;
+      if (showOrig && orig && (orig.geometry?.coordinates?.length ?? 0) >= 2) {
+        origFeatures.push({
+          type: 'Feature',
+          properties: {
+            color: orig.has_closed_edge ? DIVERSION_ROUTE_COLORS.blocked : orig.status === 'Congested' ? DIVERSION_ROUTE_COLORS.congested : DIVERSION_ROUTE_COLORS.operational,
+            label: `Original (${orig.status})`,
+          },
+          geometry: orig.geometry,
+        });
+      }
+      diversionComparison.alternatives.forEach((alt, idx) => {
+        if (idx === 0 && !showAlt1) return;
+        if (idx >= 1 && !showAlt2) return;
+        if (alt.geometry?.coordinates?.length >= 2) {
+          altFeatures.push({
+            type: 'Feature',
+            id: alt.route_id,
+            properties: {
+              color: alt.color || (idx === 0 ? DIVERSION_ROUTE_COLORS.recommended : DIVERSION_ROUTE_COLORS.secondary),
+              label: `${idx === 0 ? 'Alt 1 (Recommended)' : `Alt ${idx + 1} (${alt.status})`} · ${alt.travel_time_min.toFixed(1)}m`,
+            },
+            geometry: alt.geometry,
+          });
+          addChev(alt.geometry.coordinates, alt.color || (idx === 0 ? '#3B82F6' : '#A855F7'), idx === 0 ? 68 : 52);
+        }
+      });
+    } else if (redistribution?.plans?.length) {
+      // Show clean aggregated alternative routes for top affected OD corridors when no single route selected
+      const topPlans = redistribution.plans.slice(0, 2);
+      for (const pl of topPlans) {
+        const orig = pl.original_route;
+        if (showOrig && orig && (orig.geometry?.coordinates?.length ?? 0) >= 2) {
+          origFeatures.push({
+            type: 'Feature',
+            properties: {
+              color: orig.has_closed_edge ? DIVERSION_ROUTE_COLORS.blocked : orig.status === 'Congested' ? DIVERSION_ROUTE_COLORS.congested : DIVERSION_ROUTE_COLORS.operational,
+              label: 'Original Affected',
+            },
+            geometry: orig.geometry,
+          });
+        }
+        pl.alternatives.slice(0, 2).forEach((alt, idx) => {
+          if (idx === 0 && !showAlt1) return;
+          if (idx >= 1 && !showAlt2) return;
+          if (alt.geometry?.coordinates?.length >= 2) {
+            altFeatures.push({
+              type: 'Feature',
+              properties: {
+                color: alt.color || (idx === 0 ? DIVERSION_ROUTE_COLORS.recommended : DIVERSION_ROUTE_COLORS.secondary),
+                label: idx === 0 ? `Recommended · ${alt.travel_time_min.toFixed(1)}m` : `Secondary · ${alt.travel_time_min.toFixed(1)}m`,
+              },
+              geometry: alt.geometry,
+            });
+            addChev(alt.geometry.coordinates, alt.color || (idx === 0 ? '#3B82F6' : '#A855F7'), 62);
+          }
+        });
+      }
+    }
+
+    if (showEvac && evacuationPlan?.routes?.length) {
+      for (const er of evacuationPlan.routes) {
+        if (er.route?.geometry?.coordinates?.length >= 2) {
+          evacFeatures.push({
+            type: 'Feature',
+            id: er.evac_route_id,
+            properties: {
+              label: `Evac → ${er.destination_name} (${er.occupants_assigned})`,
+            },
+            geometry: er.route.geometry,
+          });
+          addChev(er.route.geometry.coordinates, DIVERSION_ROUTE_COLORS.evacuation, 58);
+        }
+      }
+    }
+
+    // Highlight emergency vehicle access corridors with animated yellow chevrons too
+    if (showRespRoutes) {
+      for (const m of activeMissions) {
+        if (m.route_geometry?.coordinates?.length >= 2) {
+          addChev(m.route_geometry.coordinates, DIVERSION_ROUTE_COLORS.emergency, 76);
+        }
+      }
+    }
+
+    // Highlight any facility disaster polygons
+    for (const fi of maskSummary?.facility_incidents || []) {
+      if ((fi.polygon?.length ?? 0) >= 3) {
+        facIncFeatures.push({
+          type: 'Feature',
+          properties: { label: fi.label || fi.incident_type },
+          geometry: { type: 'Polygon', coordinates: [fi.polygon] },
+        });
+      }
+    }
+
+    setSrc('rr_diversion_orig', { type: 'FeatureCollection', features: origFeatures });
+    setSrc('rr_diversion_alts', { type: 'FeatureCollection', features: altFeatures });
+    setSrc('rr_evacuation', { type: 'FeatureCollection', features: evacFeatures });
+    setSrc('rr_fac_incident_zone', { type: 'FeatureCollection', features: facIncFeatures });
+
+    // Traffic heatmap layer (before / after / live / off)
+    let hmCount = 0;
+    if (heatmapMode === 'before' && redistribution?.heatmap_before) {
+      setSrc('rr_heatmap', redistribution.heatmap_before);
+      hmCount = redistribution.heatmap_before.features.length;
+    } else if (heatmapMode === 'after' && redistribution?.heatmap_after) {
+      setSrc('rr_heatmap', redistribution.heatmap_after);
+      hmCount = redistribution.heatmap_after.features.length;
+    } else if (heatmapMode === 'live' && features) {
+      const congMap = maskSummary?.congested_factors || {};
+      const closedSet = new Set(maskSummary?.closed_bus_segment_ids || []);
+      const liveFeats: any[] = [];
+      for (const f of features.features) {
+        if (f.geometry.type !== 'LineString') continue;
+        const sid = String(f.id || f.properties.id);
+        const cf = Number(congMap[sid] || 1);
+        const isClosed = closedSet.has(sid);
+        if (!isClosed && cf <= 1.15) continue;
+        liveFeats.push({
+          type: 'Feature',
+          properties: {
+            color: isClosed ? DIVERSION_ROUTE_COLORS.blocked : cf >= 2.2 ? DIVERSION_ROUTE_COLORS.congested : DIVERSION_ROUTE_COLORS.emergency,
+          },
+          geometry: f.geometry,
+        });
+      }
+      setSrc('rr_heatmap', { type: 'FeatureCollection', features: liveFeats });
+      hmCount = liveFeats.length;
+    } else {
+      setSrc('rr_heatmap', EMPTY_FC);
+    }
+
+    divLayerCountsRef.current = {
+      orig: origFeatures.length,
+      alts: altFeatures.length,
+      evac: evacFeatures.length,
+      heatmap: hmCount,
+      facInc: facIncFeatures.length,
+    };
+
+    stateRef.current.diversionChevrons = divChevrons;
+    versionRef.current.routes++;
   }, [
     mapReady,
     features,
@@ -2211,7 +2502,62 @@ export const CityScene3D: React.FC<Props> = ({
     visibleFacilityCategories,
     selectedFacilityId,
     followVehicleId,
+    diversionComparison,
+    redistribution,
+    evacuationPlan,
+    routeFocusMode,
+    heatmapMode,
+    proj,
   ]);
+
+  // Sync autoDiversion flag directly into RealisticTrafficEngine
+  useEffect(() => {
+    trafficRef.current.autoDiversion = autoDiversion;
+  }, [autoDiversion]);
+
+  // Apply or clear physical diversion routes onto live civilian GLB vehicles!
+  const lastApplyDivSeqRef = useRef(-1);
+  useEffect(() => {
+    if (!applyDiversionSeq || applyDiversionSeq.seq === lastApplyDivSeqRef.current) return;
+    lastApplyDivSeqRef.current = applyDiversionSeq.seq;
+    if (applyDiversionSeq.clear) {
+      trafficRef.current.clearDiversionRoutes();
+      return;
+    }
+    const routeList: { routeId: string; color: string; pts: THREE.Vector2[]; cum: number[]; total: number; sharePct: number }[] = [];
+    if (diversionComparison?.alternatives?.length) {
+      const shares = diversionComparison.assignments || [];
+      diversionComparison.alternatives.forEach((alt, i) => {
+        if (!alt.geometry?.coordinates?.length) return;
+        const pr = projectCoords(alt.geometry.coordinates, proj.toM);
+        const sh = shares.find((s) => s.route_id === alt.route_id)?.share_pct ?? (i === 0 ? 60 : 40 / Math.max(1, diversionComparison.alternatives.length - 1));
+        routeList.push({ routeId: alt.route_id, color: alt.color, ...pr, sharePct: sh });
+      });
+    } else if (redistribution?.plans?.length) {
+      for (const pl of redistribution.plans) {
+        pl.alternatives.slice(0, 2).forEach((alt, i) => {
+          if (!alt.geometry?.coordinates?.length) return;
+          const pr = projectCoords(alt.geometry.coordinates, proj.toM);
+          routeList.push({ routeId: alt.route_id, color: alt.color, ...pr, sharePct: i === 0 ? 55 : 45 });
+        });
+      }
+    }
+    if (routeList.length) {
+      trafficRef.current.applyDiversionRoutes(routeList);
+    }
+  }, [applyDiversionSeq, diversionComparison, redistribution, proj]);
+
+  // Smoothly frame the complete geographical route when clicked in Route Comparison!
+  const lastRouteBoundsSeqRef = useRef(-1);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !focusRouteBoundsSeq || focusRouteBoundsSeq.seq === lastRouteBoundsSeqRef.current) return;
+    lastRouteBoundsSeqRef.current = focusRouteBoundsSeq.seq;
+    if (focusRouteBoundsSeq.coords.length < 2) return;
+    const bounds = new maplibregl.LngLatBounds(focusRouteBoundsSeq.coords[0], focusRouteBoundsSeq.coords[0]);
+    for (const c of focusRouteBoundsSeq.coords) bounds.extend(c);
+    map.fitBounds(bounds, { padding: { top: 96, bottom: 110, left: 310, right: 360 }, maxZoom: 17.2, duration: 750 });
+  }, [focusRouteBoundsSeq, mapReady]);
 
   // Smooth camera focus when clicking a mission card
   const lastFocusMissionSeq = useRef(-1);

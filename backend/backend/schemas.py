@@ -30,6 +30,8 @@ EventKind = Literal[
     "route_suspend",
     "fleet_override",
     "earthquake_debris",
+    "congestion",
+    "facility_incident",
 ]
 StopClosureMode = Literal["skip_boarding", "full_close"]
 
@@ -58,6 +60,10 @@ class ScenarioEvent(BaseModel):
     debris_footprints: list[dict[str, Any]] | None = None
     coordinate_space: str = "district-local-metres-x-east-z-south"
     severity: float | None = Field(default=None, ge=0.0, le=1.0)
+    # Congestion & facility incident fields (optional)
+    congestion_factor: float | None = Field(default=None, ge=1.0, le=12.0)
+    facility_id: str | None = None
+    incident_type: str | None = None
 
     @field_validator("end_sec")
     @classmethod
@@ -225,3 +231,45 @@ class ResponseStationUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operational: bool | None = None
     entrance_open: bool | None = None
+
+
+# ---------------------------------------------------------------------------
+# Dynamic Traffic Diversion, Alternatives & Facility Evacuation contracts
+# ---------------------------------------------------------------------------
+class AlternativeRoutesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start_node: str | None = None
+    target_node: str | None = None
+    start_coord: list[float] | None = None
+    target_coord: list[float] | None = None
+    vehicle_type: str = "civilian"
+    k: int = Field(default=3, ge=1, le=5)
+    avoid_edges: list[str] | None = None
+    live_loads: dict[str, float] | None = None
+
+
+class TrafficRedistributionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    od_pairs: list[dict[str, Any]] | None = None  # [{start_node, target_node} | {start_coord, target_coord}]
+    vehicles_per_od: int = Field(default=12, ge=1, le=60)
+    avoid_edges: list[str] | None = None
+    base_loads: dict[str, float] | None = None
+
+
+class FacilityIncidentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=0)
+    incident_type: Literal["fire", "earthquake", "flood", "collapse", "evacuation", "restricted_access"] = "fire"
+    severity: float | None = Field(default=None, ge=0.1, le=1.0)
+    occupants: int | None = Field(default=None, ge=1, le=5000)
+    auto_dispatch: bool = True
+    current_sim_time_sec: float | None = Field(default=None, ge=0.0, le=172800.0)
+
+
+class EvacuationPlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    facility_id: str
+    incident_type: str = "fire"
+    occupants: int | None = Field(default=None, ge=1, le=5000)
+    emergency_edge_ids: list[str] | None = None
+    live_loads: dict[str, float] | None = None

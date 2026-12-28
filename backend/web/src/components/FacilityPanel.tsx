@@ -6,6 +6,16 @@ import {
   type FacilityCategory,
 } from '../simulation/facilities/facilityIcons';
 import type { FacilityItem, ResponseVehicle } from '../simulation/response/types';
+import type { FacilityIncidentType } from '../simulation/diversion/types';
+
+const FACILITY_DISASTERS: { id: FacilityIncidentType; label: string; tone: string }[] = [
+  { id: 'fire', label: 'Building Fire', tone: 'red' },
+  { id: 'earthquake', label: 'Earthquake', tone: 'red' },
+  { id: 'flood', label: 'Flooding', tone: 'blue' },
+  { id: 'collapse', label: 'Collapse', tone: 'red' },
+  { id: 'evacuation', label: 'Evacuate', tone: 'amber' },
+  { id: 'restricted_access', label: 'Restrict Access', tone: 'neutral' },
+];
 
 interface Props {
   facilities: FacilityItem[];
@@ -16,6 +26,8 @@ interface Props {
   onFocusFacility: (fac: FacilityItem) => void;
   onToggleStationOperational: (stationId: string, operational: boolean) => void;
   onToggleStationEntrance: (stationId: string, entranceOpen: boolean) => void;
+  onTriggerFacilityIncident?: (fac: FacilityItem, incidentType: FacilityIncidentType) => void;
+  onCompareRoutesFromFacility?: (fac: FacilityItem) => void;
   fleet: ResponseVehicle[];
   followedVehicleId: string | null;
   onFollowVehicle: (vehicleId: string | null) => void;
@@ -31,6 +43,8 @@ export const FacilityPanel: React.FC<Props> = ({
   onFocusFacility,
   onToggleStationOperational,
   onToggleStationEntrance,
+  onTriggerFacilityIncident,
+  onCompareRoutesFromFacility,
   fleet,
   followedVehicleId,
   onFollowVehicle,
@@ -192,6 +206,37 @@ export const FacilityPanel: React.FC<Props> = ({
               >
                 {selectedFacility.entrance_open ? 'Close entrance' : 'Open entrance'}
               </button>
+            </div>
+          )}
+
+          {/* Contextual Facility Disaster Launcher (Hospital, School, Market) */}
+          {onTriggerFacilityIncident && selectedFacility.category !== 'fire_station' && (
+            <div className="fac-disaster-box">
+              <div className="row-between">
+                <span className="hud-mini-label">Simulate Facility Incident</span>
+                {onCompareRoutesFromFacility && (
+                  <button
+                    className="btn-reset-link"
+                    style={{ color: '#1d4ed8', fontSize: 10 }}
+                    disabled={busy}
+                    onClick={() => onCompareRoutesFromFacility(selectedFacility)}
+                  >
+                    Compare Routes
+                  </button>
+                )}
+              </div>
+              <div className="fac-disaster-grid">
+                {FACILITY_DISASTERS.map((d) => (
+                  <button
+                    key={d.id}
+                    className={`hud-btn fac-dis-btn tone-${d.tone}`}
+                    disabled={busy}
+                    onClick={() => onTriggerFacilityIncident(selectedFacility, d.id)}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

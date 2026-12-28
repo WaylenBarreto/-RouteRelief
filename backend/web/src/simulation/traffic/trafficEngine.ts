@@ -51,6 +51,17 @@ export interface CivilianAgent {
   waitingAtJunction: boolean;
   queueing: boolean;
   reservedNodeId: number | null;
+  /** Dynamic diversion tracking (zero teleportation; cooldown prevents thrashing!) */
+  diverted: boolean;
+  rerouteCount: number;
+  lastRerouteTimeS: number;
+  assignedRouteId: string | null;
+  assignedRoutePts: THREE.Vector2[] | null;
+  assignedRouteCum: number[] | null;
+  assignedRouteTotal: number;
+  assignedRouteDistM: number;
+  assignedRouteColor: string | null;
+  noRouteAvailable: boolean;
 }
 
 export function wrapAngleRad(a: number): number {
@@ -273,6 +284,10 @@ export class RealisticTrafficEngine {
   public agents: CivilianAgent[] = [];
   private reservations = new Map<number, Reservation>();
   private simTimeS = 0;
+  public autoDiversion = true;
+  public totalReroutes = 0;
+  public liveEdgeCounts = new Map<number, number>();
+  private readonly rerouteCooldownS = 10.0;
 
   public loadGraph(graph: RoadGraph, count = 42): void {
     this.graph = graph;
@@ -326,6 +341,16 @@ export class RealisticTrafficEngine {
         waitingAtJunction: false,
         queueing: false,
         reservedNodeId: null,
+        diverted: false,
+        rerouteCount: 0,
+        lastRerouteTimeS: -999,
+        assignedRouteId: null,
+        assignedRoutePts: null,
+        assignedRouteCum: null,
+        assignedRouteTotal: 0,
+        assignedRouteDistM: 0,
+        assignedRouteColor: null,
+        noRouteAvailable: false,
         pose: {
           x: sampled.x + lx,
           y: sampled.y + ly,
@@ -341,12 +366,100 @@ export class RealisticTrafficEngine {
     }
   }
 
-  /** Step all civilian agents with car-following queues, intersection reservations, turn slowing & hazard stops. */
+  /**
+   * Assign backend-calculated alternative route polylines across a subset of civilian
+   * vehicles (preserving current positions — smoothly transitioning onto the nearest point
+   * on the selected corridor without teleporting across buildings!).
+   */
+  public applyDiversionRoutes(
+    routes: { routeId: string; color: string; pts: THREE.Vector2[]; cum: number[]; total: number; sharePct: number }[],
+  ): number {
+    if (!routes.length || !this.agents.length) return 0;
+    let assigned = 0;
+    // Pick up to ~half of civilian fleet closest to each route corridor, weighted by sharePct
+    const pool = this.agents.slice(0, Math.min(this.agents.length, 24));
+    let cursor = 0;
+    for (const rt of routes) {
+      if (rt.pts.length < 2 || rt.total < 20) continue;
+      const quota = Math.max(1, Math.round((pool.length * Math.max(15, rt.sharePct)) / 100));
+      for (let q = 0; q < quota && cursor < pool.length; q++, cursor++) {
+        const ag = pool[cursor];
+        // Find closest vertex along this route only if reasonably close (<280 m) so vehicles never teleport!
+        let bestIdx = 0;
+        let bestD = Infinity;
+        for (let i = 0; i < rt.pts.length; i++) {
+          const d = Math.hypot(rt.pts[i].x - ag.pose.x, rt.pts[i].y - ag.pose.y);
+          if (d < bestD) {
+            bestD = d;
+            bestIdx = i;
+          }
+        }
+        if (bestD > 320) continue;
+        ag.assignedRouteId = rt.routeId;
+        ag.assignedRoutePts = rt.pts;
+        ag.assignedRouteCum = rt.cum;
+        ag.assignedRouteTotal = rt.total;
+        ag.assignedRouteDistM = rt.cum[bestIdx] || 0;
+        ag.assignedRouteColor = rt.color;
+        ag.diverted = true;
+        ag.noRouteAvailable = false;
+        ag.rerouteCount++;
+        ag.lastRerouteTimeS = this.simTimeS;
+        this.totalReroutes++;
+        assigned++;
+      }
+    }
+    return assigned;
+  }
+
+  public clearDiversionRoutes(): void {
+    for (const ag of this.agents) {
+      ag.assignedRouteId = null;
+      ag.assignedRoutePts = null;
+      ag.assignedRouteCum = null;
+      ag.assignedRouteTotal = 0;
+      ag.assignedRouteDistM = 0;
+      ag.assignedRouteColor = null;
+      ag.diverted = false;
+      ag.noRouteAvailable = false;
+    }
+  }
+
+  public getLiveTrafficStats(): {
+    activeVehicles: number;
+    vehiclesRerouted: number;
+    noRouteCount: number;
+    avgSpeedKmh: number;
+    roadsOverCapacity: number;
+  } {
+    let sumSpd = 0;
+    let rerouted = 0;
+    let noRoute = 0;
+    for (const ag of this.agents) {
+      sumSpd += ag.pose.speedMps * 3.6;
+      if (ag.diverted || ag.rerouteCount > 0) rerouted++;
+      if (ag.noRouteAvailable) noRoute++;
+    }
+    let overCap = 0;
+    for (const [, cnt] of this.liveEdgeCounts.entries()) {
+      if (cnt >= 3) overCap++;
+    }
+    return {
+      activeVehicles: this.agents.length,
+      vehiclesRerouted: Math.max(rerouted, this.totalReroutes),
+      noRouteCount: noRoute,
+      avgSpeedKmh: this.agents.length ? Math.round(sumSpd / this.agents.length) : 0,
+      roadsOverCapacity: overCap,
+    };
+  }
+
+  /** Step all civilian agents with car-following queues, intersection reservations, turn slowing, hazard diversion & cooldowns. */
   public step(
     dt: number,
     floodPolysM: [number, number][][],
     closedSegsM: [number, number, number, number][],
     emergencyPositions: { x: number; y: number; headingRad: number; lengthM: number }[],
+    congestedSegsM: [number, number, number, number][] = [],
   ): void {
     const stepDt = Math.min(0.08, Math.max(0.001, dt));
     this.simTimeS += stepDt;
@@ -358,33 +471,94 @@ export class RealisticTrafficEngine {
       }
     }
 
-    // Group agents by edge for O(N) same-lane car-following queue checks
+    // Group agents by edge for O(N) same-lane car-following queue & live capacity counts
     const byEdge = new Map<number, CivilianAgent[]>();
+    this.liveEdgeCounts.clear();
     for (const ag of this.agents) {
+      if (ag.assignedRoutePts) continue;
       if (!byEdge.has(ag.edgeId)) byEdge.set(ag.edgeId, []);
       byEdge.get(ag.edgeId)!.push(ag);
+      this.liveEdgeCounts.set(ag.edgeId, (this.liveEdgeCounts.get(ag.edgeId) || 0) + 1);
     }
     for (const list of byEdge.values()) {
       list.sort((a, b) => b.distM - a.distM); // leader first
     }
 
     const hasHazards = floodPolysM.length > 0 || closedSegsM.length > 0;
+    const hasCongestion = congestedSegsM.length > 0;
 
     for (const ag of this.agents) {
+      // Dedicated path-following branch for vehicles physically driving an assigned alternative route!
+      if (ag.assignedRoutePts && ag.assignedRouteCum && ag.assignedRouteTotal > 1) {
+        const sCur = samplePolylinePose(ag.assignedRoutePts, ag.assignedRouteCum, ag.assignedRouteTotal, ag.assignedRouteDistM, 5.0);
+        const turnFactor = 1 - 0.58 * Math.min(1, sCur.turnAheadRad / 1.0);
+        let tgtSpd = Math.max(3.2, ag.cruiseMps * turnFactor);
+        // Check hazard directly ahead on assigned diversion route!
+        if (hasHazards) {
+          const probe = samplePolylinePose(ag.assignedRoutePts, ag.assignedRouteCum, ag.assignedRouteTotal, Math.min(ag.assignedRouteTotal, ag.assignedRouteDistM + 10));
+          const blocked =
+            (floodPolysM.length > 0 && pointInAnyPoly(probe.x, probe.y, floodPolysM)) ||
+            (closedSegsM.length > 0 && distToAnyClosedSeg(probe.x, probe.y, closedSegsM) < 12);
+          if (blocked) {
+            // Secondary disaster hit this diversion route! Release back to graph search for live reroute (zero teleport!)
+            tgtSpd = 0;
+            ag.stoppedAtHazard = true;
+            ag.noRouteAvailable = true;
+            ag.assignedRoutePts = null;
+            ag.assignedRouteCum = null;
+            ag.assignedRouteTotal = 0;
+            ag.assignedRouteId = null;
+            continue;
+          }
+        }
+        const spErr = tgtSpd - ag.speedMps;
+        ag.accelMps2 = spErr >= 0 ? Math.min(ag.maxAccel, spErr * 1.6) : Math.max(-ag.maxBrake, spErr * 2.2);
+        ag.speedMps = Math.max(0, ag.speedMps + ag.accelMps2 * stepDt);
+        const dd = ag.speedMps * stepDt;
+        ag.assignedRouteDistM += dd;
+        if (ag.assignedRouteDistM >= ag.assignedRouteTotal) {
+          ag.assignedRouteDistM = 0; // loop smoothly back onto alternative route demonstration
+        }
+        const sLive = samplePolylinePose(ag.assignedRoutePts, ag.assignedRouteCum, ag.assignedRouteTotal, ag.assignedRouteDistM, 5.0);
+        const prevH = ag.pose.headingRad;
+        const newH = ag.speedMps > 0.25 ? dampAngle(prevH, sLive.headingRad, 9.5, stepDt) : prevH;
+        const offX = -Math.cos(newH) * 1.25;
+        const offY = -Math.sin(newH) * 1.25;
+        // Smooth blend from current physical pose toward diversion lane (prevents any snap/teleport!)
+        const blend = 1 - Math.exp(-3.5 * stepDt);
+        ag.pose = {
+          x: ag.pose.x + (sLive.x + offX - ag.pose.x) * Math.max(blend, 0.25),
+          y: ag.pose.y + (sLive.y + offY - ag.pose.y) * Math.max(blend, 0.25),
+          z: 0.06,
+          headingRad: newH,
+          speedMps: ag.speedMps,
+          accelMps2: ag.accelMps2,
+          braking: ag.accelMps2 < -0.65 || ag.speedMps < 0.35,
+          steerRad: Math.max(-0.48, Math.min(0.48, (wrapAngleRad(newH - prevH) / stepDt) * 0.42)),
+          deltaDistM: dd,
+        };
+        ag.stoppedAtHazard = false;
+        ag.noRouteAvailable = false;
+        continue;
+      }
+
       const edge = this.graph.edges[ag.edgeId];
       if (!edge) continue;
 
       const sampled = samplePolylinePose(edge.pts, edge.cum, edge.total, ag.distM);
-      // 1. Target cruise speed capped by upcoming turn curvature
+      // 1. Target cruise speed capped by upcoming turn curvature & congestion on current edge
+      const onCongested = hasCongestion && distToAnyClosedSeg(sampled.x, sampled.y, congestedSegsM) < 16;
       let targetSpeed = ag.cruiseMps * (1 - 0.68 * Math.min(1, sampled.turnAheadRad / 1.05));
-      targetSpeed = Math.max(2.8, targetSpeed);
+      if (onCongested) targetSpeed *= 0.42;
+      targetSpeed = Math.max(2.4, targetSpeed);
 
       ag.queueing = false;
       ag.waitingAtJunction = false;
       ag.stoppedAtHazard = false;
+      ag.noRouteAvailable = false;
 
       // 2. Check leader ahead in the same lane (queue behind slower/stopped traffic)
-      const laneList = byEdge.get(ag.edgeId)!;
+      const laneList = byEdge.get(ag.edgeId) || [];
       const myIdx = laneList.indexOf(ag);
       if (myIdx > 0) {
         const leader = laneList[myIdx - 1];
@@ -476,30 +650,56 @@ export class RealisticTrafficEngine {
         });
 
         if (candidates.length > 0) {
-          // Prefer straightest continuation while allowing natural turns
+          // Capacity-aware & cooldown-respecting redistribution across open alternative edges!
+          // Never blindly pushes every vehicle onto the same road!
+          const canReroute = this.autoDiversion && (this.simTimeS - ag.lastRerouteTimeS >= this.rerouteCooldownS);
           let bestEid = candidates[0];
-          let bestScore = -99;
-          const hashSeed = (ag.vehicleId.charCodeAt(4) + ag.vehicleId.charCodeAt(6) + Math.floor(this.simTimeS * 0.2)) % candidates.length;
+          let bestScore = -999;
+          const hashSeed = (ag.vehicleId.charCodeAt(4) + ag.vehicleId.charCodeAt(6)) % candidates.length;
           for (let ci = 0; ci < candidates.length; ci++) {
             const eid = candidates[ci];
             const ne = this.graph.edges[eid];
             const ns = samplePolylinePose(ne.pts, ne.cum, ne.total, Math.min(ne.total, 4));
             const align = Math.cos(wrapAngleRad(ns.headingRad - sampled.headingRad));
-            const score = align + (ci === hashSeed ? 0.55 : 0);
+            const load = this.liveEdgeCounts.get(eid) || 0;
+            const congPen = hasCongestion && distToAnyClosedSeg(ns.x, ns.y, congestedSegsM) < 18 ? 1.8 : 0;
+            // Spread load by penalizing busy edges & rewarding remaining capacity
+            const score = align - load * 0.55 - congPen + (ci === hashSeed ? 0.35 : 0);
             if (score > bestScore) {
               bestScore = score;
               bestEid = eid;
             }
           }
+          if (bestEid !== candidates[0] && canReroute) {
+            ag.diverted = true;
+            ag.rerouteCount++;
+            ag.lastRerouteTimeS = this.simTimeS;
+            this.totalReroutes++;
+          }
           ag.edgeId = bestEid;
           ag.distM = Math.min(this.graph.edges[bestEid].total * 0.5, overshot);
         } else if (endNode?.outEdges.length) {
-          // Dead-end U-turn onto connected reverse edge
-          ag.edgeId = endNode.outEdges[0];
-          ag.distM = 0.2;
+          const fallback = endNode.outEdges[0];
+          const fbEdge = this.graph.edges[fallback];
+          const fbMid = samplePolylinePose(fbEdge.pts, fbEdge.cum, fbEdge.total, fbEdge.total * 0.5);
+          const fbBlocked =
+            hasHazards &&
+            ((floodPolysM.length > 0 && pointInAnyPoly(fbMid.x, fbMid.y, floodPolysM)) ||
+              (closedSegsM.length > 0 && distToAnyClosedSeg(fbMid.x, fbMid.y, closedSegsM) < 14));
+          if (fbBlocked) {
+            ag.distM = edge.total - 0.5;
+            ag.speedMps = 0;
+            ag.stoppedAtHazard = true;
+            ag.noRouteAvailable = true;
+          } else {
+            ag.edgeId = fallback;
+            ag.distM = 0.2;
+          }
         } else {
-          // Loop cleanly to an open arterial start only if true map boundary exit
-          ag.distM = 0.5;
+          // Completely isolated / dead-end holding position -> NO ROUTE AVAILABLE
+          ag.distM = Math.max(0, edge.total - 0.5);
+          ag.speedMps = 0;
+          ag.noRouteAvailable = true;
         }
       }
 

@@ -336,4 +336,79 @@ export const api = {
         body: JSON.stringify({ expected_revision: expectedRevision, available_at_sim_time: availableAtSimTime }),
       },
     ),
+
+  getAlternativeRoutes: (
+    scenarioId: string,
+    params: {
+      start_node?: string;
+      target_node?: string;
+      start_coord?: [number, number];
+      target_coord?: [number, number];
+      vehicle_type?: string;
+      k?: number;
+      avoid_edges?: string[];
+      live_loads?: Record<string, number>;
+    },
+  ) =>
+    requestJson<import('./simulation/diversion/types').AlternativeRoutesResponse>(
+      `/api/scenarios/${encodeURIComponent(scenarioId)}/diversion/alternatives`,
+      { method: 'POST', body: JSON.stringify(params) },
+    ),
+
+  redistributeTraffic: (
+    scenarioId: string,
+    params?: {
+      od_pairs?: { start_node?: string; target_node?: string; start_coord?: [number, number]; target_coord?: [number, number] }[];
+      vehicles_per_od?: number;
+      avoid_edges?: string[];
+      base_loads?: Record<string, number>;
+    },
+  ) =>
+    requestJson<import('./simulation/diversion/types').RedistributionResponse>(
+      `/api/scenarios/${encodeURIComponent(scenarioId)}/diversion/redistribute`,
+      { method: 'POST', body: JSON.stringify(params || {}) },
+    ),
+
+  triggerFacilityIncident: (
+    scenarioId: string,
+    facilityId: string,
+    params: {
+      expected_revision: number;
+      incident_type: import('./simulation/diversion/types').FacilityIncidentType;
+      severity?: number;
+      occupants?: number;
+      auto_dispatch?: boolean;
+      current_sim_time_sec?: number;
+    },
+  ) =>
+    requestJson<{
+      scenario_id: string;
+      revision: number;
+      snapshot_id: string;
+      facility_id: string;
+      incident_type: string;
+      snapshot: SnapshotData;
+      response_plan: import('./simulation/response/types').ResponsePlanData | null;
+      evacuation: import('./simulation/diversion/types').EvacuationPlan;
+      diversion: import('./simulation/diversion/types').RedistributionResponse | null;
+      facilities: import('./simulation/response/types').FacilityItem[];
+    }>(
+      `/api/scenarios/${encodeURIComponent(scenarioId)}/facilities/${encodeURIComponent(facilityId)}/incident`,
+      { method: 'POST', body: JSON.stringify(params) },
+    ),
+
+  planEvacuation: (
+    scenarioId: string,
+    params: {
+      facility_id: string;
+      incident_type: string;
+      occupants?: number;
+      emergency_edge_ids?: string[];
+      live_loads?: Record<string, number>;
+    },
+  ) =>
+    requestJson<import('./simulation/diversion/types').EvacuationPlan>(
+      `/api/scenarios/${encodeURIComponent(scenarioId)}/evacuation/plan`,
+      { method: 'POST', body: JSON.stringify(params) },
+    ),
 };

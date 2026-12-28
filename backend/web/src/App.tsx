@@ -1,8 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
+import { AnalyticsPanel } from './components/AnalyticsPanel';
 import { EmergencyResponsePanel } from './components/EmergencyResponsePanel';
 import { FacilityPanel } from './components/FacilityPanel';
 import { NetworkMap2D } from './components/NetworkMap2D';
+import { RouteComparisonPanel } from './components/RouteComparisonPanel';
 const CityScene3D = lazy(() => import('./components/CityScene3D').then((m) => ({ default: m.CityScene3D })));
 const LegacyDemoView = lazy(() => import('./components/LegacyDemoView').then((m) => ({ default: m.LegacyDemoView })));
 import type {
@@ -36,9 +38,17 @@ import type {
   ResponsePlanData,
 } from './simulation/response/types';
 import type { FacilityCategory } from './simulation/facilities/facilityIcons';
+import type {
+  AlternativeRoutesResponse,
+  EvacuationPlan,
+  FacilityIncidentType,
+  HeatmapMode,
+  RedistributionResponse,
+  RouteFocusMode,
+} from './simulation/diversion/types';
 
 type EditMode = 'inspect' | 'flood' | 'transit' | 'presets' | 'earthquake';
-type InspectorTab = 'journeys' | 'plans' | 'response' | 'stress';
+type InspectorTab = 'journeys' | 'plans' | 'response' | 'diversion' | 'stress';
 
 function getCurrentDayProgress(): number {
   // Default to crisp daylight so GLB vehicle textures, roads & facility markers read clearly immediately.
@@ -150,6 +160,30 @@ export function App() {
   const [selectedFacilityId, setSelectedFacilityId] = useState<string | null>(null);
   const [focusFacilitySeq, setFocusFacilitySeq] = useState<{ seq: number; coord: LonLat; zoom?: number } | null>(null);
   const focusFacilityCtrRef = useRef(1);
+  // Dynamic traffic diversion, alternative routes, heatmap & evacuation state
+  const [diversionComparison, setDiversionComparison] = useState<AlternativeRoutesResponse | null>(null);
+  const [redistribution, setRedistribution] = useState<RedistributionResponse | null>(null);
+  const [evacuationPlan, setEvacuationPlan] = useState<EvacuationPlan | null>(null);
+  const [routeFocusMode, setRouteFocusMode] = useState<RouteFocusMode>('all');
+  const [heatmapMode, setHeatmapMode] = useState<HeatmapMode>('off');
+  const [autoDiversion, setAutoDiversion] = useState<boolean>(true);
+  const [selectedCompVehicleId, setSelectedCompVehicleId] = useState<string | null>(null);
+  const [applyDiversionSeq, setApplyDiversionSeq] = useState<{ seq: number; clear?: boolean } | null>(null);
+  const applyDivCtrRef = useRef(1);
+  const [focusRouteBoundsSeq, setFocusRouteBoundsSeq] = useState<{ seq: number; coords: LonLat[] } | null>(null);
+  const focusRouteCtrRef = useRef(1);
+  const [liveTrafficStats, setLiveTrafficStats] = useState({
+    activeVehicles: 0,
+    vehiclesRerouted: 0,
+    noRouteCount: 0,
+    avgSpeedKmh: 0,
+    roadsOverCapacity: 0,
+  });
+  const evacPlanRef = useRef<EvacuationPlan | null>(null);
+  evacPlanRef.current = evacuationPlan;
+  const evacStartClockRef = useRef<number>(0);
+  const autoDiversionRef = useRef<boolean>(autoDiversion);
+  autoDiversionRef.current = autoDiversion;
   const [focusMissionSeq, setFocusMissionSeq] = useState<{ seq: number; missionId: string } | null>(null);
   const focusMissionCtrRef = useRef(1);
   const activeVehicleStatesRef = useRef<Record<string, { node_id: string }>>({});
@@ -456,7 +490,7 @@ export function App() {
         setResponsePlan(planData);
         if (planData.facilities) setFacilities(planData.facilities);
         if (planData.missions.length > 0) {
-          setInspectorTab('response');
+          setInspectorTab((cur) => (cur === 'diversion' ? cur : 'response'));
           setDrawerOpen(true);
         }
       } catch (e: any) {
@@ -466,6 +500,68 @@ export function App() {
       }
     },
     [strictClearance, trafficYield],
+  );
+
+  // Live simulated evacuation progress synced to simulation clock once approved!
+  useEffect(() => {
+    if (!evacuationPlan || !evacuationPlan.approved || evacuationPlan.isolated || evacuationPlan.total_occupants <= 0) return;
+    const elapsed = Math.max(0, clockSec - evacStartClockRef.current);
+    const dur = Math.max(30, evacuationPlan.estimated_completion_sec || 300);
+    const frac = Math.min(1, elapsed / dur);
+    const evacDone = Math.round(evacuationPlan.people_assigned_to_routes * frac);
+    const awaiting = Math.max(0, evacuationPlan.total_occupants - evacDone);
+    if (evacDone !== evacuationPlan.people_evacuated) {
+      setEvacuationPlan((prev) => prev ? { ...prev, people_evacuated: evacDone, people_awaiting: awaiting } : prev);
+    }
+  }, [clockSec, evacuationPlan?.approved, evacuationPlan?.evacuation_id]);
+
+  // Helper: recalculate dynamic diversion + active evacuation whenever a disaster or secondary disaster hits!
+  const refreshDiversionAndEvacuation = useCallback(
+    async (scnObj?: ScenarioData, notify = false) => {
+      const target = scnObj || scenarioRef.current;
+      if (!target) return;
+      try {
+        const redist = await api.redistributeTraffic(target.scenario_id, { vehicles_per_od: 12 });
+        setRedistribution(redist);
+        if (redist.plans.length > 0 && !diversionComparison) {
+          setDiversionComparison({
+            scenario_id: redist.scenario_id,
+            revision: redist.revision,
+            ...redist.plans[0],
+          });
+        } else if (diversionComparison) {
+          const fresh = await api.getAlternativeRoutes(target.scenario_id, {
+            start_node: diversionComparison.start_node,
+            target_node: diversionComparison.target_node,
+            vehicle_type: diversionComparison.vehicle_type,
+            k: 3,
+          });
+          setDiversionComparison(fresh);
+        }
+        if (autoDiversionRef.current) {
+          setApplyDiversionSeq({ seq: applyDivCtrRef.current++ });
+        }
+        const curEvac = evacPlanRef.current;
+        if (curEvac) {
+          const reEvac = await api.planEvacuation(target.scenario_id, {
+            facility_id: curEvac.facility_id,
+            incident_type: curEvac.incident_type,
+            occupants: curEvac.total_occupants,
+          });
+          setEvacuationPlan((prev) => ({
+            ...reEvac,
+            approved: prev?.approved,
+            people_evacuated: prev?.people_evacuated ?? 0,
+          }));
+        }
+        if (notify) {
+          setToast(`Secondary disaster detected: routes recalculated (${redist.metrics.vehicles_rerouted} rerouted · ${redist.metrics.alternative_routes_available} alt routes).`);
+        }
+      } catch {
+        /* keep latest visible state during transient failure */
+      }
+    },
+    [diversionComparison],
   );
 
   // Automatic Storm Surge Demo: if the user doesn't manually add a flood,
@@ -511,7 +607,8 @@ export function App() {
         if (autoResponseRef.current) {
           void triggerResponsePlan(sc, true);
         }
-        setToast(`Auto-Storm active: ${snap.metrics.complete_served}/${snap.metrics.eligible_pairs} reachable · Recovery & response ready`);
+        void refreshDiversionAndEvacuation(sc, false);
+        setToast(`Auto-Storm active: ${snap.metrics.complete_served}/${snap.metrics.eligible_pairs} reachable · Diversion & response ready`);
       } catch {
         // Ignore if scenario changed mid-flight
       } finally {
@@ -557,6 +654,7 @@ export function App() {
       if (autoResponseRef.current) {
         void triggerResponsePlan(sc, true);
       }
+      void refreshDiversionAndEvacuation(sc, scenario.events.length > 0);
       setToast(`Disruption rev ${sc.revision}: ${snap.metrics.complete_served}/${snap.metrics.eligible_pairs} reachable`);
     } catch (e: any) {
       setError(e.message);
@@ -631,6 +729,12 @@ export function App() {
       }
       setFollowHudInfo(null);
       setSelectedFacilityId(null);
+      setDiversionComparison(null);
+      setRedistribution(null);
+      setEvacuationPlan(null);
+      setHeatmapMode('off');
+      setRouteFocusMode('all');
+      setApplyDiversionSeq({ seq: applyDivCtrRef.current++, clear: true });
       setToast('Reset to normal baseline.');
     } catch (e: any) {
       setError(e.message);
@@ -1144,6 +1248,31 @@ export function App() {
                 selectedFacilityId={selectedFacilityId}
                 onSelectFacility={(fid) => setSelectedFacilityId(fid)}
                 focusFacilitySeq={focusFacilitySeq}
+                diversionComparison={diversionComparison}
+                redistribution={redistribution}
+                evacuationPlan={evacuationPlan}
+                routeFocusMode={routeFocusMode}
+                heatmapMode={heatmapMode}
+                autoDiversion={autoDiversion}
+                applyDiversionSeq={applyDiversionSeq}
+                focusRouteBoundsSeq={focusRouteBoundsSeq}
+                onLiveTrafficStats={setLiveTrafficStats}
+                onSelectVehicleForComparison={async (vid) => {
+                  setSelectedCompVehicleId(vid);
+                  if (!scenario) return;
+                  const m = (responsePlan?.missions || []).find((x) => x.vehicle_id === vid);
+                  if (m && m.origin_node_id && m.staging_node_id) {
+                    try {
+                      const alt = await api.getAlternativeRoutes(scenario.scenario_id, {
+                        start_node: m.origin_node_id,
+                        target_node: m.staging_node_id,
+                        vehicle_type: m.vehicle_type,
+                        k: 3,
+                      });
+                      setDiversionComparison(alt);
+                    } catch { /* ignore */ }
+                  }
+                }}
               />
             </Suspense>
           ) : (
@@ -1587,12 +1716,65 @@ export function App() {
             <button className={inspectorTab === 'response' ? 'hud-tab active' : 'hud-tab'} onClick={() => setInspectorTab('response')}>
               Resp {responsePlan?.missions?.length ? `(${responsePlan.missions.length})` : ''}
             </button>
+            <button className={inspectorTab === 'diversion' ? 'hud-tab active' : 'hud-tab'} onClick={() => setInspectorTab('diversion')}>
+              Divert
+            </button>
             <button className={inspectorTab === 'journeys' ? 'hud-tab active' : 'hud-tab'} onClick={() => setInspectorTab('journeys')}>Journeys</button>
             <button className={inspectorTab === 'plans' ? 'hud-tab active' : 'hud-tab'} onClick={() => setInspectorTab('plans')}>Plans {plan ? `(${plan.options.length})` : ''}</button>
             <button className={inspectorTab === 'stress' ? 'hud-tab active' : 'hud-tab'} onClick={() => setInspectorTab('stress')}>Risk</button>
           </div>
 
           <div className="panel-scroll">
+            {inspectorTab === 'diversion' && (
+              <AnalyticsPanel
+                redistributionMetrics={redistribution?.metrics || null}
+                liveStats={liveTrafficStats}
+                emergencyMedianEtaS={responsePlan?.metrics?.median_response_time_s ?? null}
+                evacuation={evacuationPlan}
+                heatmapMode={heatmapMode}
+                onChangeHeatmapMode={setHeatmapMode}
+                onSimulateCongestion={async () => {
+                  if (!scenario || !features) return;
+                  userInteractedRef.current = true;
+                  setAutoStorm(false);
+                  const busSeg = features.features.find((f) => f.geometry.type === 'LineString' && f.properties.highway === 'primary')
+                    || features.features.find((f) => f.geometry.type === 'LineString' && f.properties.bus_allowed);
+                  if (!busSeg) return;
+                  const target = String(busSeg.properties.physical_id || busSeg.id);
+                  await commitEvent({ kind: 'congestion', target, congestion_factor: 4.5, severity: 0.9, label: `Severe congestion (${busSeg.properties.name || target})` });
+                  setHeatmapMode('after');
+                }}
+                onRunCorridorDiversion={async () => {
+                  if (!scenario) return;
+                  setBusy('Calculating K-shortest alternative routes…');
+                  try {
+                    const redist = await api.redistributeTraffic(scenario.scenario_id, { vehicles_per_od: 14 });
+                    setRedistribution(redist);
+                    if (redist.plans.length) {
+                      setDiversionComparison({ scenario_id: scenario.scenario_id, revision: redist.revision, ...redist.plans[0] });
+                      setRouteFocusMode('compare');
+                      if (redist.plans[0].alternatives[0]?.geometry?.coordinates?.length >= 2) {
+                        setFocusRouteBoundsSeq({ seq: focusRouteCtrRef.current++, coords: redist.plans[0].alternatives[0].geometry.coordinates });
+                      }
+                    }
+                    setApplyDiversionSeq({ seq: applyDivCtrRef.current++ });
+                    setHeatmapMode('after');
+                    setToast(`Redistributed ${redist.metrics.vehicles_rerouted} simulated vehicles across ${redist.metrics.alternative_routes_available} alternative route(s).`);
+                  } catch (e: any) {
+                    setError(e.message);
+                  } finally {
+                    setBusy('');
+                  }
+                }}
+                onApproveEvacuation={() => {
+                  evacStartClockRef.current = clockSecRef.current;
+                  setEvacuationPlan((prev) => prev ? { ...prev, approved: true, status: 'active' } : prev);
+                  setPlaying(true);
+                  setToast('Simulated evacuation approved and underway (cyan routes).');
+                }}
+                busy={Boolean(busy)}
+              />
+            )}
             {inspectorTab === 'response' && (
               <EmergencyResponsePanel
                 responsePlan={responsePlan}
@@ -1848,12 +2030,107 @@ export function App() {
               setBusy('');
             }
           }}
+          onTriggerFacilityIncident={async (fac, incidentType: FacilityIncidentType) => {
+            if (!scenario) return;
+            userInteractedRef.current = true;
+            setAutoStorm(false);
+            setBusy(`Simulating ${incidentType.replace('_', ' ')} at ${fac.name}…`);
+            setError('');
+            try {
+              const latest = await api.getScenario(scenario.scenario_id);
+              const res = await api.triggerFacilityIncident(latest.scenario_id, fac.facility_id, {
+                expected_revision: latest.revision,
+                incident_type: incidentType,
+                auto_dispatch: true,
+                current_sim_time_sec: clockSecRef.current,
+              });
+              const sc = await api.getScenario(latest.scenario_id);
+              setScenario(sc);
+              setDisruptedSnap(res.snapshot);
+              setPhase('disrupted');
+              setFacilities(res.facilities);
+              if (res.response_plan) setResponsePlan(res.response_plan);
+              if (res.diversion) {
+                setRedistribution(res.diversion);
+                if (res.diversion.plans.length) {
+                  setDiversionComparison({ scenario_id: sc.scenario_id, revision: sc.revision, ...res.diversion.plans[0] });
+                }
+                if (autoDiversionRef.current) setApplyDiversionSeq({ seq: applyDivCtrRef.current++ });
+              }
+              setEvacuationPlan(res.evacuation);
+              setSelectedFacilityId(null);
+              evacStartClockRef.current = clockSecRef.current;
+              setRouteFocusMode('all');
+              setHeatmapMode('after');
+              setInspectorTab('diversion');
+              setDrawerOpen(true);
+              setToast(
+                `${res.evacuation.incident_label}: ${res.evacuation.routes.length} evac route(s) · ${res.response_plan?.missions?.length ?? 0} responder(s) dispatched`,
+              );
+            } catch (e: any) {
+              setError(e.message);
+            } finally {
+              setBusy('');
+            }
+          }}
+          onCompareRoutesFromFacility={async (fac) => {
+            if (!scenario) return;
+            try {
+              const targetLonLat: LonLat = [73.8371, 15.4938]; // Panaji KTC Hub / Evacuation corridor
+              const res = await api.getAlternativeRoutes(scenario.scenario_id, {
+                start_coord: fac.location.coordinates,
+                target_coord: targetLonLat,
+                vehicle_type: 'civilian',
+                k: 3,
+              });
+              setDiversionComparison(res);
+              setRouteFocusMode('compare');
+              if (res.alternatives[0]?.geometry?.coordinates?.length >= 2) {
+                setFocusRouteBoundsSeq({ seq: focusRouteCtrRef.current++, coords: res.alternatives[0].geometry.coordinates });
+              }
+            } catch (e: any) {
+              setError(e.message);
+            }
+          }}
           fleet={responsePlan?.fleet || []}
           followedVehicleId={followVehicleId}
           onFollowVehicle={(vid) => {
             setFollowVehicleId(vid);
             if (!vid) setFollowHudInfo(null);
           }}
+          busy={Boolean(busy)}
+        />
+      )}
+
+      {/* FLOATING INTERACTIVE ROUTE COMPARISON PANEL */}
+      {viewMode === '3d' && diversionComparison && !followVehicleId && (
+        <RouteComparisonPanel
+          data={diversionComparison}
+          focusMode={routeFocusMode}
+          onChangeFocusMode={setRouteFocusMode}
+          onFocusRouteBounds={(rt) => {
+            if (rt.geometry?.coordinates?.length >= 2) {
+              setFocusRouteBoundsSeq({ seq: focusRouteCtrRef.current++, coords: rt.geometry.coordinates });
+            }
+          }}
+          onApplyDiversion={() => {
+            setApplyDiversionSeq({ seq: applyDivCtrRef.current++ });
+            setToast('Applied proportional diversion onto recommended alternative routes.');
+          }}
+          autoDiversion={autoDiversion}
+          onToggleAutoDiversion={(next) => setAutoDiversion(next)}
+          selectedVehicleId={selectedCompVehicleId || followVehicleId || (responsePlan?.missions?.[0]?.vehicle_id ?? null)}
+          followedVehicleId={followVehicleId}
+          onFollowVehicle={(vid) => {
+            setFollowVehicleId(vid);
+            if (!vid) setFollowHudInfo(null);
+          }}
+          onClearHighlights={() => {
+            setDiversionComparison(null);
+            setRouteFocusMode('all');
+            setApplyDiversionSeq({ seq: applyDivCtrRef.current++, clear: true });
+          }}
+          onClose={() => setDiversionComparison(null)}
           busy={Boolean(busy)}
         />
       )}

@@ -35,6 +35,8 @@ class NetworkMask:
     removed_vehicles: list[str] = field(default_factory=list)
     affected_summary: list[dict[str, Any]] = field(default_factory=list)
     kept_open_underpasses: list[str] = field(default_factory=list)
+    congested_segments: dict[str, float] = field(default_factory=dict)  # seg_id -> delay multiplier >= 1.0
+    facility_incidents: list[dict[str, Any]] = field(default_factory=list)
 
     def _add_interval(self, store: dict[str, list[tuple[int, int]]], key: str, start: int, end: int) -> None:
         store.setdefault(key, []).append((start, end))
@@ -104,6 +106,9 @@ class NetworkMask:
             "fleet_delta": self.fleet_delta,
             "removed_vehicles": self.removed_vehicles,
             "kept_open_underpasses": sorted(set(self.kept_open_underpasses)),
+            "congested_segment_ids": sorted(self.congested_segments.keys()),
+            "congested_factors": {k: round(v, 2) for k, v in self.congested_segments.items()},
+            "facility_incidents": self.facility_incidents,
             "events_applied": self.affected_summary,
         }
 
@@ -295,6 +300,53 @@ def validate_event(dataset: Dataset, event: ScenarioEvent) -> dict[str, Any]:
             f"Earthquake debris ({event.building_id or event.collapse_id or 'building'}, {event.eq_phase})"
         )
 
+    elif kind == "congestion":
+        target = event.target or ""
+        factor = float(event.congestion_factor or (1.5 + (event.severity or 0.7) * 5.0))
+        if target in dataset.segments_by_physical:
+            segs = dataset.segments_by_physical[target]
+            resolved["segment_ids"] = [s["id"] for s in segs]
+            resolved["label"] = event.label or f"Congestion on {segs[0]['name']} ({factor:.1f}× delay)"
+        elif target in dataset.segments_by_id:
+            seg = dataset.segments_by_id[target]
+            phys = seg.get("physical_id", seg["id"])
+            resolved["segment_ids"] = [s["id"] for s in dataset.segments_by_physical.get(phys, [seg])]
+            resolved["label"] = event.label or f"Congestion on {seg['name']} ({factor:.1f}× delay)"
+        elif event.polygon:
+            poly_utm, ring = validate_flood_polygon(dataset, event.polygon, event.severity_buffer_m)
+            hit_segs = []
+            if dataset.segment_tree is not None:
+                for idx in dataset.segment_tree.query(poly_utm, predicate="intersects"):
+                    seg = dataset.segments[int(idx)]
+                    if seg.get("bus_allowed"):
+                        hit_segs.append(seg["id"])
+            resolved["segment_ids"] = sorted(set(hit_segs))
+            resolved["polygon"] = ring
+            resolved["label"] = event.label or f"Congestion zone ({factor:.1f}× delay)"
+        else:
+            raise DatasetValidationError(
+                f"Unknown congestion target '{target}'",
+                [{"field": "target", "message": f"Segment '{target}' or polygon required"}],
+            )
+        resolved["congestion_factor"] = round(max(1.2, min(12.0, factor)), 2)
+
+    elif kind == "facility_incident":
+        resolved["facility_id"] = event.facility_id or event.target
+        resolved["incident_type"] = event.incident_type or "fire"
+        resolved["severity"] = float(event.severity if event.severity is not None else 0.85)
+        resolved["segment_ids"] = []
+        if event.polygon:
+            poly_utm, ring = validate_flood_polygon(dataset, event.polygon, event.severity_buffer_m)
+            resolved["polygon"] = ring
+            if dataset.segment_tree is not None:
+                for idx in dataset.segment_tree.query(poly_utm, predicate="intersects"):
+                    seg = dataset.segments[int(idx)]
+                    if seg.get("bridge_id") and seg.get("layer", 0) > 0 and not event.include_elevated:
+                        continue
+                    resolved["segment_ids"].append(seg["id"])
+            resolved["segment_ids"] = sorted(set(resolved["segment_ids"]))
+        resolved["label"] = event.label or f"{resolved['incident_type'].replace('_', ' ').title()} at {resolved['facility_id']}"
+
     return resolved
 
 
@@ -394,6 +446,45 @@ def build_network_mask(dataset: Dataset, events: list[ScenarioEvent]) -> Network
                 "segment_details": obs["segment_details"],
                 "clearance_thresholds_m": obs["clearance_thresholds_m"],
                 "hypothetical": True,
+            })
+
+        elif ev.kind == "congestion":
+            factor = float(res.get("congestion_factor", 2.5))
+            for sid in res.get("segment_ids", []):
+                mask.congested_segments[sid] = max(mask.congested_segments.get(sid, 1.0), factor)
+
+        elif ev.kind == "facility_incident":
+            inc_type = res.get("incident_type", "fire")
+            fac_id = res.get("facility_id")
+            seg_ids = res.get("segment_ids", [])
+            # Closures depend on incident type: restricted_access / collapse / flood / earthquake close impacted road segments
+            if inc_type in ("flood", "collapse", "earthquake", "restricted_access"):
+                for sid in seg_ids:
+                    if inc_type != "restricted_access" and "walk" in ev.modes:
+                        mask._add_interval(mask.closed_walk_segments, sid, t0, t1)
+                    if "bus" in ev.modes:
+                        mask._add_interval(mask.closed_bus_segments, sid, t0, t1)
+            else:
+                # Fire / emergency evacuation congests surrounding access roads heavily rather than erasing the street
+                for sid in seg_ids:
+                    mask.congested_segments[sid] = max(mask.congested_segments.get(sid, 1.0), 3.8)
+            if res.get("polygon") and inc_type == "flood":
+                mask.flood_polygons.append({
+                    "label": res["label"],
+                    "polygon": res["polygon"],
+                    "severity_buffer_m": ev.severity_buffer_m,
+                    "assumed_closure": True,
+                    "affected_segment_ids": seg_ids,
+                    "skipped_elevated_ids": [],
+                })
+            mask.facility_incidents.append({
+                "facility_id": fac_id,
+                "incident_type": inc_type,
+                "label": res["label"],
+                "severity": res.get("severity", 0.85),
+                "polygon": res.get("polygon"),
+                "affected_segment_ids": seg_ids,
+                "event_id": ev.event_id,
             })
 
         mask.affected_summary.append({

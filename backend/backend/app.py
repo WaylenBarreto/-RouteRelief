@@ -33,17 +33,31 @@ from backend.events import build_network_mask, find_nearby_features, preview_eve
 from backend.metrics import compute_metrics, rank_critical_infrastructure
 from backend.recovery import evaluate_candidate, optimize_plans, stress_test_plan
 from backend.reports import build_report_csv, build_report_pdf, build_snapshot_geojson
+from backend.diversion import (
+    ROUTE_COLORS,
+    compute_alternative_routes,
+    redistribute_traffic,
+    snap_coord_to_node,
+)
+from backend.evacuation import (
+    INCIDENT_PROFILES,
+    build_facility_incident_event,
+    plan_facility_evacuation,
+)
 from backend.response.facilities import FACILITY_STYLE, load_unified_facilities, summarize_facilities_with_fleet
 from backend.response.models import DEFAULT_VEHICLE_PROFILES
 from backend.response.routing import plan_response_missions
 from backend.response.stations import build_default_fleet, load_response_stations, summarize_stations_with_fleet
 from backend.routing import _trip_leg_coords, evaluate_all_journeys, expand_timetable, route_out_and_return
 from backend.schemas import (
+    AlternativeRoutesRequest,
     ClearDebrisRequest,
     CreateScenarioRequest,
     CriticalityRequest,
     DecisionRequest,
+    EvacuationPlanRequest,
     EventsRequest,
+    FacilityIncidentRequest,
     IngestRequest,
     JourneyRequest,
     NearbyRequest,
@@ -58,6 +72,7 @@ from backend.schemas import (
     ScenarioEvent,
     StartEarthquakeRequest,
     StressRequest,
+    TrafficRedistributionRequest,
     UndoRequest,
 )
 from backend.storage import NotFoundError, RevisionConflictError, Storage, new_id
@@ -1114,6 +1129,253 @@ def api_response_release_mission(scenario_id: str, mission_id: str, req: Respons
                 v["available_at_sim_time"] = req.available_at_sim_time
     storage.save_response_fleet(scenario_id, fleet)
     return {"scenario_id": scenario_id, "mission": updated, "vehicle_released": True}
+
+
+# ---------------------------------------------------------------------------
+# Dynamic Traffic Diversion, K-Shortest Alternatives & Facility Evacuation
+# ---------------------------------------------------------------------------
+@app.post("/api/scenarios/{scenario_id}/diversion/alternatives")
+def api_diversion_alternatives(scenario_id: str, req: AlternativeRoutesRequest) -> dict[str, Any]:
+    scn = storage.get_scenario(scenario_id)
+    ds = load_dataset(scn["dataset_id"])
+    events = _load_scenario_events(scn)
+    mask = build_network_mask(ds, events)
+
+    start_node = req.start_node
+    target_node = req.target_node
+    if not start_node and req.start_coord and len(req.start_coord) >= 2:
+        start_node = snap_coord_to_node(ds, float(req.start_coord[0]), float(req.start_coord[1]))
+    if not target_node and req.target_coord and len(req.target_coord) >= 2:
+        target_node = snap_coord_to_node(ds, float(req.target_coord[0]), float(req.target_coord[1]))
+
+    if not start_node or not target_node:
+        raise HTTPException(status_code=422, detail="Provide valid start_node/target_node or start_coord/target_coord")
+
+    result = compute_alternative_routes(
+        ds=ds,
+        mask=mask,
+        start_node=start_node,
+        target_node=target_node,
+        vehicle_type=req.vehicle_type,
+        k=req.k,
+        live_loads=req.live_loads,
+        avoid_edges=set(req.avoid_edges or []),
+    )
+    return {
+        "scenario_id": scenario_id,
+        "revision": scn["revision"],
+        "palette": ROUTE_COLORS,
+        **result,
+    }
+
+
+@app.post("/api/scenarios/{scenario_id}/diversion/redistribute")
+def api_diversion_redistribute(scenario_id: str, req: TrafficRedistributionRequest) -> dict[str, Any]:
+    scn = storage.get_scenario(scenario_id)
+    ds = load_dataset(scn["dataset_id"])
+    events = _load_scenario_events(scn)
+    mask = build_network_mask(ds, events)
+
+    od_pairs: list[tuple[str, str]] = []
+    if req.od_pairs:
+        for pair in req.od_pairs:
+            sn = pair.get("start_node")
+            tn = pair.get("target_node")
+            if not sn and pair.get("start_coord"):
+                sn = snap_coord_to_node(ds, float(pair["start_coord"][0]), float(pair["start_coord"][1]))
+            if not tn and pair.get("target_coord"):
+                tn = snap_coord_to_node(ds, float(pair["target_coord"][0]), float(pair["target_coord"][1]))
+            if sn and tn and sn != tn:
+                od_pairs.append((sn, tn))
+
+    # Default representative Panjim cross-town corridors when no OD pairs passed
+    if not od_pairs:
+        if ds.dataset_id == "panjim-osm":
+            anchors = [
+                ((73.8165, 15.4882), (73.8371, 15.4939)),  # Campal/TB Cunha -> KTC Hub
+                ((73.8222, 15.4995), (73.8344, 15.4968)),  # Panaji Market -> Patto
+                ((73.8192, 15.4913), (73.8287, 15.5004)),  # St. Inez -> Dr. Rajadhyaksha
+                ((73.8266, 15.4936), (73.8325, 15.4906)),  # CMM Hospital -> East Corridor
+            ]
+        else:
+            w, s, e, n = ds.manifest["bounds"]
+            cx, cy = (w + e) * 0.5, (s + n) * 0.5
+            dx, dy = (e - w) * 0.28, (n - s) * 0.28
+            anchors = [((cx - dx, cy), (cx + dx, cy)), ((cx, cy - dy), (cx, cy + dy))]
+        for a, b in anchors:
+            sn = snap_coord_to_node(ds, a[0], a[1])
+            tn = snap_coord_to_node(ds, b[0], b[1])
+            if sn and tn and sn != tn:
+                od_pairs.append((sn, tn))
+
+    res = redistribute_traffic(
+        ds=ds,
+        mask=mask,
+        od_pairs=od_pairs,
+        base_loads=req.base_loads,
+        vehicles_per_od=req.vehicles_per_od,
+        avoid_edges=set(req.avoid_edges or []),
+    )
+    return {
+        "scenario_id": scenario_id,
+        "revision": scn["revision"],
+        "palette": ROUTE_COLORS,
+        **res,
+    }
+
+
+@app.post("/api/scenarios/{scenario_id}/facilities/{facility_id}/incident")
+def api_trigger_facility_incident(
+    scenario_id: str,
+    facility_id: str,
+    req: FacilityIncidentRequest,
+) -> dict[str, Any]:
+    scn = storage.get_scenario(scenario_id)
+    if scn["revision"] != req.expected_revision:
+        raise RevisionConflictError(
+            f"Revision conflict: expected {req.expected_revision}, current is {scn['revision']}"
+        )
+    ds = load_dataset(scn["dataset_id"])
+    overrides = dict(storage.get_response_station_overrides(scenario_id))
+    facs = load_unified_facilities(ds, station_overrides=overrides)
+    fac = next((f for f in facs if f["facility_id"] == facility_id or f["station_id"] == facility_id), None)
+    if fac is None:
+        raise HTTPException(status_code=404, detail=f"Facility '{facility_id}' not found")
+
+    ev_id = new_id("FINC")
+    fac_event = build_facility_incident_event(ds, fac, req.incident_type, severity=req.severity, event_id=ev_id)
+
+    existing_events = _load_scenario_events(scn)
+    combined_events = existing_events + [fac_event]
+    new_rev = storage.commit_events_revision(
+        scenario_id,
+        req.expected_revision,
+        [{"event_id": (e.event_id or new_id("EV")), "event": e.model_dump()} for e in combined_events],
+    )
+    updated_scn = storage.get_scenario(scenario_id)
+
+    # Mark affected facility offline if incident type disables operations
+    prof = INCIDENT_PROFILES.get(req.incident_type, INCIDENT_PROFILES["fire"])
+    if prof.get("take_offline"):
+        cur = dict(overrides.get(fac["station_id"], {}))
+        cur["operational"] = False
+        overrides[fac["station_id"]] = cur
+        storage.save_response_station_overrides(scenario_id, overrides)
+
+    # Compute snapshot, emergency response plan, diversion redistribution & intelligent evacuation together
+    base_journeys = None
+    if scn.get("baseline_snapshot_id"):
+        try:
+            base_journeys = storage.get_snapshot(scn["baseline_snapshot_id"]).get("journeys")
+        except NotFoundError:
+            base_journeys = None
+    snap = _compute_and_save_snapshot(ds, updated_scn, new_rev, "disrupted", combined_events, baseline_journeys=base_journeys)
+    mask = build_network_mask(ds, combined_events)
+
+    stations, fleet = _get_or_init_fleet(ds, scenario_id)
+    sim_time = req.current_sim_time_sec if req.current_sim_time_sec is not None else float(scn["departure_sec"])
+    resp_plan: dict[str, Any] | None = None
+    em_edges: set[str] = set()
+    if req.auto_dispatch:
+        prev_plan = storage.get_latest_response_plan(scenario_id)
+        plan_payload = plan_response_missions(
+            dataset=ds,
+            events=combined_events,
+            mask=mask,
+            scenario_id=scenario_id,
+            snapshot_id=snap["snapshot_id"],
+            revision=new_rev,
+            stations=stations,
+            fleet=fleet,
+            current_sim_time_sec=sim_time,
+            auto_response=True,
+            existing_missions=prev_plan.get("missions", []) if prev_plan else [],
+        )
+        for m in plan_payload.get("missions", []):
+            em_edges.update(m.get("directed_edge_ids", []))
+        assigned_by_vid = {
+            m["vehicle_id"]: m for m in plan_payload["missions"] if m["status"] in ("assigned", "en_route", "departing", "awaiting_access")
+        }
+        updated_fleet = [
+            {**v, "status": assigned_by_vid[v["vehicle_id"]]["status"], "active_mission_id": assigned_by_vid[v["vehicle_id"]]["mission_id"]}
+            if v["vehicle_id"] in assigned_by_vid else v
+            for v in fleet
+        ]
+        storage.save_response_fleet(scenario_id, updated_fleet)
+        resp_plan = storage.save_response_plan(scenario_id, new_rev, snap["snapshot_id"], plan_payload)
+        resp_plan["stations"] = summarize_stations_with_fleet(stations, updated_fleet)
+        resp_plan["fleet"] = updated_fleet
+        fleet = updated_fleet
+
+    evacuation = plan_facility_evacuation(
+        ds=ds,
+        mask=mask,
+        facility_id=fac["facility_id"],
+        incident_type=req.incident_type,
+        occupants=req.occupants,
+        station_overrides=overrides,
+        emergency_edge_ids=em_edges,
+    )
+
+    # Also compute surrounding civilian diversion around the incident hazard & emergency corridors
+    diversion = None
+    if ds.dataset_id == "panjim-osm":
+        anchors = [
+            ((73.8165, 15.4882), (73.8371, 15.4939)),
+            ((73.8222, 15.4995), (73.8344, 15.4968)),
+            ((73.8192, 15.4913), (73.8287, 15.5004)),
+        ]
+    else:
+        w, s, e, n = ds.manifest["bounds"]
+        cx, cy = (w + e) * 0.5, (s + n) * 0.5
+        dx, dy = (e - w) * 0.28, (n - s) * 0.28
+        anchors = [((cx - dx, cy), (cx + dx, cy)), ((cx, cy - dy), (cx, cy + dy))]
+    od_pairs = []
+    for a, b in anchors:
+        sn = snap_coord_to_node(ds, a[0], a[1])
+        tn = snap_coord_to_node(ds, b[0], b[1])
+        if sn and tn and sn != tn:
+            od_pairs.append((sn, tn))
+    if od_pairs:
+        diversion = redistribute_traffic(ds=ds, mask=mask, od_pairs=od_pairs, vehicles_per_od=10, avoid_edges=em_edges)
+
+    updated_facs = summarize_facilities_with_fleet(load_unified_facilities(ds, station_overrides=overrides), fleet)
+    if resp_plan is not None:
+        resp_plan["facilities"] = updated_facs
+
+    return {
+        "scenario_id": scenario_id,
+        "revision": new_rev,
+        "snapshot_id": snap["snapshot_id"],
+        "facility_id": fac["facility_id"],
+        "incident_type": req.incident_type,
+        "event": fac_event.model_dump(),
+        "snapshot": snap,
+        "response_plan": resp_plan,
+        "evacuation": evacuation,
+        "diversion": diversion,
+        "facilities": updated_facs,
+    }
+
+
+@app.post("/api/scenarios/{scenario_id}/evacuation/plan")
+def api_evacuation_plan(scenario_id: str, req: EvacuationPlanRequest) -> dict[str, Any]:
+    scn = storage.get_scenario(scenario_id)
+    ds = load_dataset(scn["dataset_id"])
+    events = _load_scenario_events(scn)
+    mask = build_network_mask(ds, events)
+    overrides = storage.get_response_station_overrides(scenario_id)
+    evac = plan_facility_evacuation(
+        ds=ds,
+        mask=mask,
+        facility_id=req.facility_id,
+        incident_type=req.incident_type,
+        occupants=req.occupants,
+        station_overrides=overrides,
+        live_loads=req.live_loads,
+        emergency_edge_ids=set(req.emergency_edge_ids or []),
+    )
+    return {"scenario_id": scenario_id, "revision": scn["revision"], **evac}
 
 
 # ---------------------------------------------------------------------------

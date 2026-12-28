@@ -55,7 +55,9 @@ export interface ScenarioEvent {
     | 'trip_cancel'
     | 'route_suspend'
     | 'fleet_override'
-    | 'earthquake_debris';
+    | 'earthquake_debris'
+    | 'congestion'
+    | 'facility_incident';
   target?: string | null;
   label?: string | null;
   modes?: ('walk' | 'bus')[];
@@ -76,6 +78,9 @@ export interface ScenarioEvent {
   debris_footprints?: Record<string, any>[] | null;
   coordinate_space?: string;
   severity?: number | null;
+  congestion_factor?: number | null;
+  facility_id?: string | null;
+  incident_type?: string | null;
 }
 
 export interface PresetFailure {
@@ -272,6 +277,16 @@ export interface MaskSummary {
   fully_closed_stop_ids: string[];
   cancelled_trip_ids: string[];
   suspended_route_ids: string[];
+  congested_segment_ids?: string[];
+  congested_factors?: Record<string, number>;
+  facility_incidents?: {
+    facility_id: string;
+    incident_type: string;
+    label: string;
+    severity: number;
+    polygon?: LonLat[];
+    affected_segment_ids: string[];
+  }[];
   flood_polygons: {
     label: string;
     polygon: LonLat[];
