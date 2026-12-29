@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
@@ -125,10 +126,11 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
                 avatar: Icon(Icons.view_in_ar_rounded, size: 15, color: p.accent),
                 label: const Text('3D View'),
                 onPressed: () {
+                  HapticFeedback.selectionClick();
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) => Sim3DViewerScreen(
+                    softSlideRoute<void>(
+                      Sim3DViewerScreen(
                         scenarioId: bundle.scenario?.scenarioId,
                         scenarioName: bundle.scenario?.name,
                       ),
@@ -160,6 +162,7 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
                     showRoutes: _showRoutes,
                     selectedFeatureId: _selected?.id,
                     onSelectFeature: (feat) {
+                      HapticFeedback.selectionClick();
                       setState(() => _selected = feat);
                     },
                   ),
@@ -261,10 +264,14 @@ class _LayerChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return InkWell(
-      onTap: onTap,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
       borderRadius: BorderRadius.circular(24),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         decoration: BoxDecoration(
           color: active ? color.withValues(alpha: 0.16) : p.surface,
           borderRadius: BorderRadius.circular(24),

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
 
 import '../theme/app_theme.dart';
@@ -494,7 +495,12 @@ class _Fleet3DShowcaseState extends State<Fleet3DShowcase> {
                     ),
                     child: Text(
                       '${widget.availableCount ?? 0}/${widget.totalCount} READY',
-                      style: AppTheme.mono(context, size: 9, weight: FontWeight.w700, color: Colors.white),
+                      style: AppTheme.mono(
+                        context,
+                        size: 9.5,
+                        weight: FontWeight.w700,
+                        color: context.isDark ? AppColors.nightCanvas : AppColors.paper,
+                      ),
                     ),
                   ),
                 ),
@@ -520,8 +526,8 @@ class _Fleet3DShowcaseState extends State<Fleet3DShowcase> {
                         icon: const Icon(Icons.open_in_new_rounded, size: 14),
                         label: const Text('3D City'),
                         style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          minimumSize: const Size(0, 40),
                         ),
                       ),
                   ],
@@ -571,24 +577,29 @@ class _FleetChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final selectedFg = context.isDark ? AppColors.nightCanvas : AppColors.paper;
     return Material(
       color: selected ? p.accent : p.surfaceRaised,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(spec.icon, size: 14, color: selected ? Colors.white : p.text),
-              const SizedBox(width: 5),
+              Icon(spec.icon, size: 15, color: selected ? selectedFg : p.text),
+              const SizedBox(width: 6),
               Text(
                 spec.label,
                 style: TextStyle(
-                  color: selected ? Colors.white : p.text,
-                  fontSize: 11.5,
+                  color: selected ? selectedFg : p.text,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
               ),

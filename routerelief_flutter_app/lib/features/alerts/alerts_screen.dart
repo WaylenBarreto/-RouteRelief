@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -244,19 +245,20 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
               if (unreadCount > 0)
                 TextButton(
                   onPressed: () {
+                    HapticFeedback.lightImpact();
                     ref
                         .read(settingsProvider.notifier)
                         .markAllAlertsRead(allAlerts.map((a) => a.id));
                   },
                   style: TextButton.styleFrom(
                     foregroundColor: p.accent,
-                    minimumSize: Size.zero,
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    minimumSize: const Size(44, 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: const Text(
                     'Mark all read',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                 ),
             ],
@@ -378,12 +380,16 @@ class _SummaryRailSegment extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return InkWell(
-      onTap: onTap,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
       borderRadius: BorderRadius.circular(10),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
+        constraints: const BoxConstraints(minHeight: 54),
         margin: const EdgeInsets.symmetric(horizontal: 4),
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
           color: active ? color.withValues(alpha: 0.14) : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
@@ -444,11 +450,15 @@ class _SegmentedTab extends StatelessWidget {
     final p = context.palette;
     return Expanded(
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
         borderRadius: BorderRadius.circular(9),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             color: selected ? p.surface : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
@@ -510,11 +520,15 @@ class _CategoryPill extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 6),
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
         borderRadius: BorderRadius.circular(99),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          constraints: const BoxConstraints(minHeight: 38),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
             color: selected ? p.accent : Colors.transparent,
             borderRadius: BorderRadius.circular(99),

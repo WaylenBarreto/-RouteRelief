@@ -65,7 +65,7 @@ class HomeScreen extends ConsumerWidget {
             onOpen3DCity: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const Sim3DViewerScreen()),
+                softSlideRoute<void>(const Sim3DViewerScreen()),
               );
             },
             onOpenSimulations: () => onNavigateTab(1),
@@ -95,8 +95,8 @@ class HomeScreen extends ConsumerWidget {
     void open3DCity() {
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (_) => Sim3DViewerScreen(
+        softSlideRoute<void>(
+          Sim3DViewerScreen(
             scenarioId: scn?.scenarioId,
             scenarioName: scn?.name,
           ),

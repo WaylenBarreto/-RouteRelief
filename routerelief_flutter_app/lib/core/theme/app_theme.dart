@@ -15,7 +15,7 @@ class AppColors {
   static const Color sand = Color(0xFFEFE8D9);
   static const Color hairlineLight = Color(0xFFE2D9C7);
   static const Color ink = Color(0xFF1E2124);
-  static const Color mutedLight = Color(0xFF6B6A62);
+  static const Color mutedLight = Color(0xFF57564E);
 
   // Warm asphalt night-map dark mode
   static const Color nightCanvas = Color(0xFF141714);
@@ -23,7 +23,7 @@ class AppColors {
   static const Color nightRaised = Color(0xFF252A23);
   static const Color hairlineDark = Color(0xFF31372E);
   static const Color ivory = Color(0xFFF2EDE1);
-  static const Color mutedDark = Color(0xFF9E9C92);
+  static const Color mutedDark = Color(0xFFACA99F);
 
   // Brand & semantic colors (shared across dashboard & mobile)
   static const Color lawnDeep = Color(0xFF4E7A3A);
@@ -32,7 +32,7 @@ class AppColors {
   static const Color roofBright = Color(0xFFDF7355);
   static const Color sky = Color(0xFF4F7CA8); // civic blue / water
   static const Color skyBright = Color(0xFF7EA6CC);
-  static const Color ochre = Color(0xFFC48A18); // warm amber caution
+  static const Color ochre = Color(0xFF9A6A08); // WCAG AA amber caution on cream/paper
   static const Color gold = Color(0xFFE5B54F);
   static const Color asphalt = Color(0xFF2B2F33);
 
@@ -192,9 +192,9 @@ class AppTheme {
   static TextStyle eyebrow(BuildContext context, {Color? color}) {
     final p = context.palette;
     return GoogleFonts.nunitoSans(
-      fontSize: 10,
+      fontSize: 10.5,
       fontWeight: FontWeight.w800,
-      letterSpacing: 1.2,
+      letterSpacing: 1.15,
       color: color ?? p.muted,
     );
   }

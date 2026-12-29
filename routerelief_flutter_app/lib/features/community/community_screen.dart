@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -32,6 +33,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     if (text.isEmpty) return;
     final ok = ref.read(communityChatProvider.notifier).sendMessage(text);
     if (ok) {
+      HapticFeedback.lightImpact();
       _inputController.clear();
       _scrollToBottom();
     } else {
@@ -336,7 +338,9 @@ class _MessageBubble extends StatelessWidget {
                   child: Text(
                     message.text,
                     style: TextStyle(
-                      color: mine ? Colors.white : p.text,
+                      color: mine
+                          ? (context.isDark ? AppColors.nightCanvas : AppColors.paper)
+                          : p.text,
                       fontSize: 13.5,
                       height: 1.4,
                       fontWeight: FontWeight.w500,

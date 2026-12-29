@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -200,9 +201,10 @@ class _SimulationsScreenState extends ConsumerState<SimulationsScreen> {
               isServerActive: bundle.activeScenarioId == scn.scenarioId,
               phaseColor: _phaseColor(p, snap?.phase ?? 'baseline'),
               onTap: () {
+                HapticFeedback.selectionClick();
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const SimulationDetailScreen()),
+                  softSlideRoute<void>(const SimulationDetailScreen()),
                 );
               },
             ),
@@ -233,6 +235,7 @@ class _SimulationsScreenState extends ConsumerState<SimulationsScreen> {
                       isSelected: scn?.scenarioId == discovered[i].scenarioId,
                       phaseColor: _phaseColor(p, discovered[i].phase),
                       onTap: () async {
+                        HapticFeedback.selectionClick();
                         final item = discovered[i];
                         final isCurrent = scn?.scenarioId == item.scenarioId;
                         if (item.isActive) {
@@ -246,9 +249,7 @@ class _SimulationsScreenState extends ConsumerState<SimulationsScreen> {
                         if (isCurrent) {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(
-                              builder: (_) => const SimulationDetailScreen(),
-                            ),
+                            softSlideRoute<void>(const SimulationDetailScreen()),
                           );
                         }
                       },
@@ -344,16 +345,21 @@ class _PhaseTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final selectedFg = context.isDark ? AppColors.nightCanvas : AppColors.paper;
     return Material(
       color: selected ? p.accent : p.surface,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        borderRadius: BorderRadius.circular(10),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: selected ? p.accent : p.border),
           ),
           child: Row(
@@ -363,7 +369,7 @@ class _PhaseTab extends StatelessWidget {
                 width: 6.5,
                 height: 6.5,
                 decoration: BoxDecoration(
-                  color: selected ? Colors.white : dotColor,
+                  color: selected ? selectedFg : dotColor,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -371,7 +377,7 @@ class _PhaseTab extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  color: selected ? Colors.white : p.text,
+                  color: selected ? selectedFg : p.text,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),

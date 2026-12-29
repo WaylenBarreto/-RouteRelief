@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -22,9 +23,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   int _tab = 0;
 
   void _openSettings() {
+    HapticFeedback.selectionClick();
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const ProfileSettingsScreen()),
+      softSlideRoute<void>(const ProfileSettingsScreen()),
     );
   }
 
@@ -159,9 +161,22 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ),
             Expanded(
-              child: IndexedStack(
-                index: _tab,
-                children: pages,
+              child: TweenAnimationBuilder<double>(
+                key: ValueKey(_tab),
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                builder: (_, t, child) => Opacity(
+                  opacity: 0.72 + (0.28 * t),
+                  child: Transform.translate(
+                    offset: Offset(0, (1 - t) * 5),
+                    child: child,
+                  ),
+                ),
+                child: IndexedStack(
+                  index: _tab,
+                  children: pages,
+                ),
               ),
             ),
           ],
@@ -170,7 +185,12 @@ class _AppShellState extends ConsumerState<AppShell> {
       bottomNavigationBar: _FloatingPillNavBar(
         selectedIndex: _tab,
         unreadAlerts: unread,
-        onSelected: (i) => setState(() => _tab = i),
+        onSelected: (i) {
+          if (i != _tab) {
+            HapticFeedback.selectionClick();
+            setState(() => _tab = i);
+          }
+        },
       ),
     );
   }
