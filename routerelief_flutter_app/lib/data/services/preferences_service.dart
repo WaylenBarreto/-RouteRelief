@@ -58,7 +58,7 @@ class PreferencesData {
         role: 'Resident',
         profileCompleted: false,
         chatWsUrl: AppConfig.defaultChatWsUrl,
-        themeMode: ThemeMode.dark,
+        themeMode: ThemeMode.light,
         onboarded: false,
         notificationsEnabled: true,
         pollIntervalSec: AppConfig.defaultPollIntervalSec,
@@ -129,7 +129,7 @@ class PreferencesService {
       mode = ThemeMode.dark;
     } else {
       final legacyDark = p.getBool(_kDarkLegacy);
-      mode = legacyDark == false ? ThemeMode.light : ThemeMode.dark;
+      mode = legacyDark == true ? ThemeMode.dark : ThemeMode.light;
     }
 
     final pollRaw = p.getInt(_kPollSec) ?? AppConfig.defaultPollIntervalSec;

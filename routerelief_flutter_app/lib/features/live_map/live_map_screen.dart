@@ -163,16 +163,23 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
                       setState(() => _selected = feat);
                     },
                   ),
-                  // Top-left status pill
+                  // Top-left status badge (solid opaque surface — clean map legibility)
                   Positioned(
                     top: 12,
                     left: 12,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: p.surface.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(10),
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: p.border),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.08),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -181,9 +188,14 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
                           const SizedBox(width: 6),
                           Text(
                             bundle.features.isFromSnapshot
-                                ? '${bundle.manifest.name} · Rev ${bundle.features.revision ?? 0} (${bundle.features.phase ?? 'snapshot'})'
-                                : '${bundle.manifest.name} · Base GeoJSON',
-                            style: TextStyle(color: p.text, fontSize: 11, fontWeight: FontWeight.w700),
+                                ? '${bundle.manifest.name.toUpperCase()} · REV ${bundle.features.revision ?? 0} (${(bundle.features.phase ?? 'snapshot').toUpperCase()})'
+                                : '${bundle.manifest.name.toUpperCase()} · BASE GEOJSON',
+                            style: AppTheme.mono(
+                              context,
+                              size: 9.5,
+                              weight: FontWeight.w700,
+                              color: p.text,
+                            ),
                           ),
                         ],
                       ),
@@ -658,17 +670,24 @@ class _RouteReliefMapViewState extends State<RouteReliefMapView> {
     final tileLayer = TileLayer(
       urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       userAgentPackageName: 'com.routerelief.routerelief_flutter_app',
-      tileBuilder: isDark
-          ? (context, tileWidget, tile) => ColorFiltered(
-                colorFilter: const ColorFilter.matrix(<double>[
-                  -0.78, 0, 0, 0, 215,
-                  0, -0.76, 0, 0, 215,
-                  0, 0, -0.72, 0, 222,
-                  0, 0, 0, 1, 0,
-                ]),
-                child: tileWidget,
-              )
-          : null,
+      tileBuilder: (context, tileWidget, tile) => ColorFiltered(
+        colorFilter: isDark
+            // Warm archival night-map tint (matches dark olive canvas)
+            ? const ColorFilter.matrix(<double>[
+                -0.76, 0, 0, 0, 212,
+                0, -0.74, 0, 0, 210,
+                0, 0, -0.72, 0, 198,
+                0, 0, 0, 1, 0,
+              ])
+            // Warm parchment cartographic filter (matches dashboard map)
+            : const ColorFilter.matrix(<double>[
+                0.88, 0.08, 0.04, 0, 12,
+                0.04, 0.90, 0.03, 0, 10,
+                0.03, 0.05, 0.78, 0, 6,
+                0, 0, 0, 1, 0,
+              ]),
+        child: tileWidget,
+      ),
     );
 
     return Stack(

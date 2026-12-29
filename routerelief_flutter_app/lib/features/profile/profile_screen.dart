@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
-import '../../data/repositories/routerelief_repository.dart';
 import '../../providers/app_providers.dart';
 
 class ProfileSettingsScreen extends ConsumerStatefulWidget {
@@ -17,16 +16,10 @@ class ProfileSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
-  late final TextEditingController _apiCtrl;
-  late final TextEditingController _scenarioCtrl;
   late final TextEditingController _nameCtrl;
-  late final TextEditingController _wsCtrl;
   late String _neighborhood;
   late String _role;
-  late int _pollSec;
-  bool _testing = false;
-  String? _statusMsg;
-  bool _statusOk = false;
+  bool _saving = false;
 
   static const List<String> _neighborhoods = [
     'Fontainhas',
@@ -52,59 +45,33 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
   void initState() {
     super.initState();
     final s = ref.read(settingsProvider);
-    _apiCtrl = TextEditingController(text: s.apiBaseUrl);
-    _scenarioCtrl = TextEditingController(text: s.scenarioId);
     _nameCtrl = TextEditingController(text: s.displayName);
-    _wsCtrl = TextEditingController(text: s.chatWsUrl);
     _neighborhood = s.neighborhood;
     _role = s.role;
-    _pollSec = s.pollIntervalSec;
   }
 
   @override
   void dispose() {
-    _apiCtrl.dispose();
-    _scenarioCtrl.dispose();
     _nameCtrl.dispose();
-    _wsCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _saveAndTest() async {
-    setState(() {
-      _testing = true;
-      _statusMsg = null;
-    });
-
-    final url = AppConfig.normalizeBaseUrl(_apiCtrl.text);
-    await ref.read(settingsProvider.notifier).update(
-          apiBaseUrl: url,
-          scenarioId: _scenarioCtrl.text.trim(),
-          displayName: _nameCtrl.text.trim(),
-          neighborhood: _neighborhood,
-          role: _role,
-          profileCompleted: true,
-          chatWsUrl: _wsCtrl.text.trim(),
-          pollIntervalSec: _pollSec,
-        );
-
+  Future<void> _saveProfile() async {
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      final repo = RouteReliefRepository(baseUrl: url);
-      await repo.testHealth();
+      await ref.read(settingsProvider.notifier).update(
+            displayName: _nameCtrl.text.trim(),
+            neighborhood: _neighborhood,
+            role: _role,
+            profileCompleted: true,
+          );
       if (!mounted) return;
-      setState(() {
-        _statusOk = true;
-        _statusMsg = 'Connected to $url successfully. Syncing live data…';
-      });
-      ref.read(liveSyncProvider.notifier).refresh(initial: true);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _statusOk = false;
-        _statusMsg = 'Saved, but could not reach backend: $e';
-      });
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Profile saved.')),
+      );
     } finally {
-      if (mounted) setState(() => _testing = false);
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -116,38 +83,52 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Profile & Settings')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
         children: [
-          // Profile card
-          SurfaceCard(
+          // Editorial Member Pass Card
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: p.sage,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: p.border),
+            ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 26,
-                  backgroundColor: p.accent.withValues(alpha: 0.16),
-                  child: settings.displayName == 'Community member'
-                      ? Icon(Icons.person_outline_rounded, color: p.accent, size: 28)
-                      : Text(
-                          settings.initials,
-                          style: TextStyle(
-                            color: p.accent,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 18,
+                Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: p.surface,
+                    border: Border.all(color: p.accent, width: 1.8),
+                  ),
+                  child: Center(
+                    child: settings.displayName == 'Community member'
+                        ? Icon(Icons.person_outline_rounded, color: p.accent, size: 28)
+                        : Text(
+                            settings.initials,
+                            style: AppTheme.display(context, size: 22, color: p.accent),
                           ),
-                        ),
+                  ),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 15),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(settings.displayName, style: Theme.of(context).textTheme.titleMedium),
+                      Text('PANJIM MEMBER PASS', style: AppTheme.eyebrow(context, color: p.accent)),
                       const SizedBox(height: 2),
                       Text(
+                        settings.displayName,
+                        style: AppTheme.display(context, size: 22),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
                         settings.neighborhood.isNotEmpty
-                            ? '${settings.role} · ${settings.neighborhood}'
-                            : '${settings.role} · Panjim network',
-                        style: TextStyle(color: p.muted, fontSize: 11.5),
+                            ? '${settings.role.toUpperCase()} · ${settings.neighborhood.toUpperCase()}'
+                            : '${settings.role.toUpperCase()} · PANJIM',
+                        style: AppTheme.mono(context, size: 10),
                       ),
                     ],
                   ),
@@ -156,153 +137,96 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
             ),
           ),
 
-          const SizedBox(height: 20),
-          const SectionHeader(title: 'Identity'),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _nameCtrl,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Display name',
-              prefixIcon: Icon(Icons.badge_outlined),
-            ),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _neighborhoods.contains(_neighborhood)
-                ? _neighborhood
-                : null,
-            isExpanded: true,
-            hint: const Text(
-              'Select your area in Panjim',
-              overflow: TextOverflow.ellipsis,
-            ),
-            decoration: const InputDecoration(
-              labelText: 'Area / Neighborhood (optional)',
-              prefixIcon: Icon(Icons.location_on_outlined),
-            ),
-            items: [
-              for (final area in _neighborhoods)
-                DropdownMenuItem(value: area, child: Text(area)),
-            ],
-            onChanged: (v) => setState(() => _neighborhood = v ?? ''),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final r in _roles)
-                ChoiceChip(
-                  label: Text(r),
-                  selected: _role == r,
-                  onSelected: (_) => setState(() => _role = r),
-                ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-          const SectionHeader(title: 'Backend connection'),
-          const SizedBox(height: 6),
-          Text(
-            kIsWeb
-                ? 'Running on Chrome/Web: use http://127.0.0.1:8000 (serve Flutter with --web-port 4173 for CORS).'
-                : 'Android emulator: http://10.0.2.2:8000 · Physical phone: http://<PC-LAN-IP>:8000',
-            style: TextStyle(color: p.muted, fontSize: 11.5, height: 1.4),
-          ),
+          const SizedBox(height: 22),
+          const SectionHeader(eyebrow: 'Member details', title: 'Identity'),
           const SizedBox(height: 10),
-          TextField(
-            controller: _apiCtrl,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              labelText: 'Backend API Base URL',
-              hintText: 'http://127.0.0.1:8000',
-              prefixIcon: Icon(Icons.dns_outlined),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _scenarioCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Pinned Scenario ID (optional)',
-              hintText: 'Leave blank to auto-follow active scenario',
-              prefixIcon: Icon(Icons.layers_outlined),
-              helperText: 'Blank = auto-discovers active scenario from backend.',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _wsCtrl,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              labelText: 'Community WebSocket URL override (optional)',
-              hintText: 'Auto-derived from backend URL (/ws/community)',
-              prefixIcon: Icon(Icons.forum_outlined),
-              helperText: 'Leave blank to connect automatically to ws://<host>/ws/community.',
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Polling interval: ${_pollSec}s',
-                  style: TextStyle(color: p.text, fontSize: 13, fontWeight: FontWeight.w600),
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: _nameCtrl,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Display name',
+                    prefixIcon: Icon(Icons.badge_outlined),
+                  ),
                 ),
-              ),
-              Text(
-                '${AppConfig.minPollIntervalSec}s – ${AppConfig.maxPollIntervalSec}s',
-                style: TextStyle(color: p.muted, fontSize: 11),
-              ),
-            ],
-          ),
-          Slider(
-            value: _pollSec.toDouble(),
-            min: AppConfig.minPollIntervalSec.toDouble(),
-            max: AppConfig.maxPollIntervalSec.toDouble(),
-            divisions: AppConfig.maxPollIntervalSec - AppConfig.minPollIntervalSec,
-            label: '${_pollSec}s',
-            onChanged: (v) => setState(() => _pollSec = v.round()),
-          ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed: _testing ? null : _saveAndTest,
-            icon: _testing
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.check_circle_outline_rounded, size: 18),
-            label: Text(_testing ? 'Testing connection…' : 'Save & test connection'),
-          ),
-          if (_statusMsg != null) ...[
-            const SizedBox(height: 10),
-            SurfaceCard(
-              padding: const EdgeInsets.all(12),
-              borderColor: (_statusOk ? p.ok : p.critical).withValues(alpha: 0.45),
-              backgroundColor: (_statusOk ? p.ok : p.critical).withValues(alpha: 0.08),
-              child: Text(
-                _statusMsg!,
-                style: TextStyle(color: p.text, fontSize: 12),
-              ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _neighborhoods.contains(_neighborhood)
+                      ? _neighborhood
+                      : null,
+                  isExpanded: true,
+                  hint: const Text(
+                    'Select your area in Panjim',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Area / Neighborhood',
+                    prefixIcon: Icon(Icons.location_on_outlined),
+                  ),
+                  items: [
+                    for (final area in _neighborhoods)
+                      DropdownMenuItem(value: area, child: Text(area)),
+                  ],
+                  onChanged: (v) => setState(() => _neighborhood = v ?? ''),
+                ),
+                const SizedBox(height: 12),
+                Text('ROLE', style: AppTheme.eyebrow(context)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final r in _roles)
+                      ChoiceChip(
+                        label: Text(r),
+                        selected: _role == r,
+                        onSelected: (_) => setState(() => _role = r),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _saving ? null : _saveProfile,
+                    icon: _saving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check_circle_outline_rounded, size: 18),
+                    label: Text(_saving ? 'Saving…' : 'Save profile'),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
 
           const SizedBox(height: 22),
-          const SectionHeader(title: 'Preferences'),
-          const SizedBox(height: 8),
+          const SectionHeader(eyebrow: 'Display & alerts', title: 'Preferences'),
+          const SizedBox(height: 10),
           SurfaceCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Local alert notifications'),
+                  title: const Text(
+                    'Local alert notifications',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                  ),
                   subtitle: Text(
                     kIsWeb
-                        ? 'Disabled automatically on Web/Chrome.'
-                        : 'Show notifications for new simulated scenario events.',
+                        ? 'Disabled automatically on Chrome/Web.'
+                        : 'Notify on new simulated scenario events.',
                     style: TextStyle(color: p.muted, fontSize: 11.5),
                   ),
                   value: settings.notificationsEnabled,
@@ -310,19 +234,28 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                       ref.read(settingsProvider.notifier).update(notificationsEnabled: v),
                 ),
                 Divider(height: 1, color: p.border),
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Appearance', style: TextStyle(color: p.text, fontWeight: FontWeight.w600)),
-                ),
+                const SizedBox(height: 12),
+                Text('APPEARANCE', style: AppTheme.eyebrow(context)),
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<ThemeMode>(
                     segments: const [
-                      ButtonSegment(value: ThemeMode.dark, label: Text('Dark'), icon: Icon(Icons.dark_mode_outlined)),
-                      ButtonSegment(value: ThemeMode.light, label: Text('Light'), icon: Icon(Icons.light_mode_outlined)),
-                      ButtonSegment(value: ThemeMode.system, label: Text('System'), icon: Icon(Icons.settings_suggest_outlined)),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        label: Text('Light'),
+                        icon: Icon(Icons.light_mode_outlined),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.dark,
+                        label: Text('Dark'),
+                        icon: Icon(Icons.dark_mode_outlined),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        label: Text('System'),
+                        icon: Icon(Icons.settings_suggest_outlined),
+                      ),
                     ],
                     selected: {settings.themeMode},
                     onSelectionChanged: (sel) {
@@ -330,41 +263,48 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                     },
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      await ref.read(settingsProvider.notifier).clearAlertState();
+                      if (!mounted) return;
+                      messenger.showSnackBar(
+                        const SnackBar(
+                          content: Text('Cleared local read/dismissed alert state.'),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.cleaning_services_outlined, size: 17),
+                    label: const Text('Reset read & dismissed alerts'),
+                  ),
+                ),
+                const SizedBox(height: 4),
               ],
             ),
           ),
 
-          const SizedBox(height: 18),
-          OutlinedButton.icon(
-            onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              await ref.read(settingsProvider.notifier).clearAlertState();
-              if (!mounted) return;
-              messenger.showSnackBar(
-                const SnackBar(content: Text('Cleared local read/dismissed alert state.')),
-              );
-            },
-            icon: const Icon(Icons.cleaning_services_outlined, size: 17),
-            label: const Text('Reset dismissed/read alerts'),
-          ),
-
           const SizedBox(height: 22),
-          const SectionHeader(title: 'About RouteRelief'),
-          const SizedBox(height: 8),
+          const SectionHeader(eyebrow: 'Credits & info', title: 'About RouteRelief'),
+          const SizedBox(height: 10),
           SurfaceCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'RouteRelief Mobile Companion',
-                  style: TextStyle(color: p.text, fontWeight: FontWeight.w700),
+                Row(
+                  children: [
+                    const RouteReliefLogoMark(size: 30),
+                    const SizedBox(width: 10),
+                    Text('RouteRelief Companion', style: AppTheme.display(context, size: 19)),
+                  ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 Text(
-                  'Version ${AppConfig.appVersion} · RouteRelief companion app\n'
-                  'Default dataset: Panjim (OSM)\n'
-                  'All simulation events are hypothetical demonstration data.',
+                  'Version ${AppConfig.appVersion}  ·  Panjim (OSM)\n'
+                  '3D vehicle assets: Kenney Car Kit (CC0) & sdrangel-3d-models.\n'
+                  'Scenario data shown is simulated for demonstration.',
                   style: TextStyle(color: p.muted, fontSize: 12, height: 1.5),
                 ),
               ],

@@ -1,0 +1,7 @@
+Kenney Car Kit â€¢ Kenney â€¢ CC0
+https://kenney.nl/assets/car-kit
+https://creativecommons.org/publicdomain/zero/1.0/
+Source mirror https://github.com/shorepine/kenney/tree/main/3d/car
+Each GLB has its shared Textures/colormap.png embedded for offline use.
+
+helicopter.glb • srcejon/sdrangel-3d-models (open source GLB) • https://github.com/srcejon/sdrangel-3d-models

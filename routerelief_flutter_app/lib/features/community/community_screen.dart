@@ -84,40 +84,46 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: SurfaceCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: p.accent.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(Icons.forum_outlined, color: p.accent, size: 19),
+        // Editorial channel header
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: p.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: p.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: p.sage,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: p.border),
                 ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Panjim community room',
-                        style: TextStyle(color: p.text, fontWeight: FontWeight.w700, fontSize: 13.5),
-                      ),
-                      Text(
-                        'Joined as ${settings.displayName}',
-                        style: TextStyle(color: p.muted, fontSize: 11),
-                      ),
-                    ],
-                  ),
+                child: Icon(Icons.forum_outlined, color: p.accent, size: 19),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Panjim Field Room',
+                      style: AppTheme.display(context, size: 19, letterSpacing: -0.2),
+                    ),
+                    Text(
+                      'SIGNED IN AS ${settings.displayName.toUpperCase()}',
+                      style: AppTheme.mono(context, size: 9.5),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
-                StatusPill(label: label, color: color),
-              ],
-            ),
+              ),
+              StatusPill(label: label, color: color),
+            ],
           ),
         ),
         if (chat.statusDetail != null && !isConnected)
@@ -125,8 +131,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: SurfaceCard(
               padding: const EdgeInsets.all(11),
-              borderColor: color.withValues(alpha: 0.45),
-              backgroundColor: color.withValues(alpha: 0.08),
+              borderColor: color.withValues(alpha: 0.4),
+              backgroundColor: color.withValues(alpha: 0.06),
               child: Row(
                 children: [
                   Icon(Icons.sync_problem_rounded, size: 16, color: color),
@@ -138,7 +144,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                     ),
                   ),
                   TextButton(
-                    onPressed: () => ref.read(communityChatProvider.notifier).connect(),
+                    onPressed: () =>
+                        ref.read(communityChatProvider.notifier).connect(),
                     child: const Text('Retry'),
                   ),
                 ],
@@ -149,21 +156,37 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
           child: chat.messages.isEmpty
               ? Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(28),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          isConnected ? Icons.chat_bubble_outline_rounded : Icons.wifi_off_rounded,
-                          size: 32,
-                          color: isConnected ? p.accent : p.muted,
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            color: p.sage,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Icon(
+                            isConnected
+                                ? Icons.chat_bubble_outline_rounded
+                                : Icons.wifi_off_rounded,
+                            size: 26,
+                            color: isConnected ? p.accent : p.muted,
+                          ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 14),
+                        Text(
+                          isConnected ? 'Channel is ready' : 'Reconnecting to server',
+                          style: AppTheme.display(context, size: 22),
+                        ),
+                        const SizedBox(height: 6),
                         Text(
                           isConnected
-                              ? 'Connected to live group chat.\nSay hello to start the conversation!'
-                              : 'Waiting for backend WebSocket at /ws/community…\nMake sure the FastAPI server is running.',
-                          style: TextStyle(color: p.muted, fontSize: 13, height: 1.5),
+                              ? 'Share road conditions, bridge status, or flood sightings with Panjim residents.'
+                              : 'Waiting for WebSocket connection at /ws/community.',
+                          style: TextStyle(color: p.muted, fontSize: 13, height: 1.45),
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -172,7 +195,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                 )
               : ListView.builder(
                   controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   itemCount: chat.messages.length,
                   itemBuilder: (context, index) =>
                       _MessageBubble(message: chat.messages[index]),
@@ -185,10 +208,15 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
               alignment: Alignment.centerLeft,
               child: Text(
                 '${chat.typingUser} is typing…',
-                style: TextStyle(color: p.muted, fontSize: 11, fontStyle: FontStyle.italic),
+                style: TextStyle(
+                  color: p.muted,
+                  fontSize: 11.5,
+                  fontStyle: FontStyle.italic,
+                ),
               ),
             ),
           ),
+        // Crisp pinned composer
         Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
           decoration: BoxDecoration(
@@ -201,19 +229,31 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                 child: TextField(
                   controller: _inputController,
                   enabled: isConnected,
-                  onChanged: (_) => ref.read(communityChatProvider.notifier).sendTyping(),
+                  onChanged: (_) =>
+                      ref.read(communityChatProvider.notifier).sendTyping(),
                   onSubmitted: (_) => _send(),
                   decoration: InputDecoration(
                     hintText: isConnected
-                        ? 'Send a message to the room…'
-                        : 'Chat server not connected',
+                        ? 'Post an update to Panjim Field Room…'
+                        : 'Chat server offline',
+                    fillColor: p.bg,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filled(
-                onPressed: isConnected ? _send : null,
-                icon: const Icon(Icons.send_rounded, size: 19),
+              SizedBox(
+                height: 48,
+                width: 48,
+                child: FilledButton(
+                  onPressed: isConnected ? _send : null,
+                  style: FilledButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Icon(Icons.send_rounded, size: 19),
+                ),
               ),
             ],
           ),
@@ -228,38 +268,82 @@ class _MessageBubble extends StatelessWidget {
 
   final ChatMessage message;
 
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts[0][0].toUpperCase();
+    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final align = message.isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start;
-    final bg = message.isMine ? p.accent.withValues(alpha: 0.18) : p.surface;
-    final border = message.isMine ? p.accent.withValues(alpha: 0.4) : p.border;
+    final mine = message.isMine;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: align,
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: Text(
-              '${message.isMine ? 'You' : message.sender} · ${Formatters.formatClock(message.createdAt)}',
-              style: TextStyle(color: p.muted, fontSize: 10.5),
-            ),
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+          if (!mine) ...[
+            Container(
+              width: 28,
+              height: 28,
+              margin: const EdgeInsets.only(right: 8, bottom: 2),
               decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: border),
+                shape: BoxShape.circle,
+                color: p.accentSoft,
+                border: Border.all(color: p.border),
               ),
-              child: Text(
-                message.text,
-                style: TextStyle(color: p.text, fontSize: 13.5, height: 1.4),
+              child: Center(
+                child: Text(
+                  _initials(message.sender),
+                  style: TextStyle(
+                    color: p.accent,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
+            ),
+          ],
+          Flexible(
+            child: Column(
+              crossAxisAlignment:
+                  mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(
+                    '${mine ? 'You' : message.sender}  ·  ${Formatters.formatClock(message.createdAt)}',
+                    style: AppTheme.mono(context, size: 9.5),
+                  ),
+                ),
+                Container(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: mine ? p.accent : p.surface,
+                    borderRadius: BorderRadius.only(
+                      topLeft: const Radius.circular(14),
+                      topRight: const Radius.circular(14),
+                      bottomLeft: Radius.circular(mine ? 14 : 4),
+                      bottomRight: Radius.circular(mine ? 4 : 14),
+                    ),
+                    border: Border.all(color: mine ? p.accent : p.border),
+                  ),
+                  child: Text(
+                    message.text,
+                    style: TextStyle(
+                      color: mine ? Colors.white : p.text,
+                      fontSize: 13.5,
+                      height: 1.4,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

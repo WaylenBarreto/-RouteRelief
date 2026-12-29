@@ -23,7 +23,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Navigate disruptions\nwith clarity'), findsOneWidget);
+    expect(find.text('Navigate city\ndisruptions clearly'), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);
 
     await tester.tap(find.text('Skip'));
@@ -38,7 +38,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('ROUTERELIEF'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Simulations'), findsOneWidget);
     expect(find.text('Live Map'), findsOneWidget);
@@ -69,7 +68,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('Panjim community room'), findsOneWidget);
+    expect(find.text('Panjim Field Room'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

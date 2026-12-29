@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/vehicle_3d_viewer.dart';
 import '../../providers/app_providers.dart';
 import '../home/home_screen.dart';
 import '../live_map/live_map_screen.dart';
@@ -19,6 +20,20 @@ class SimulationDetailScreen extends ConsumerWidget {
     final scn = bundle?.scenario;
     final snap = bundle?.snapshot;
     final resp = bundle?.responseSummary;
+    final phase = snap?.phase ?? 'baseline';
+
+    void open3D() {
+      if (scn == null) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => Sim3DViewerScreen(
+            scenarioId: scn.scenarioId,
+            scenarioName: scn.name,
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -26,6 +41,7 @@ class SimulationDetailScreen extends ConsumerWidget {
         actions: [
           IconButton(
             onPressed: () => ref.read(liveSyncProvider.notifier).refresh(),
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -37,49 +53,52 @@ class SimulationDetailScreen extends ConsumerWidget {
                 child: EmptyStateView(
                   icon: Icons.layers_clear_outlined,
                   title: 'No scenario loaded',
-                  message: 'Return to Simulations and link an active scenario ID.',
+                  message: 'Return to Simulations and select a scenario.',
                 ),
               ),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
               children: [
+                // Editorial scenario header + visual Phase Stepper
                 SurfaceCard(
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
+                      Row(
                         children: [
-                          StatusPill(
-                            label: (snap?.phase ?? 'baseline').toUpperCase(),
-                            color: snap?.phase == 'disrupted'
-                                ? p.warn
-                                : snap?.phase == 'recovered'
-                                    ? p.ok
-                                    : p.accent,
-                          ),
-                          StatusPill(label: 'REV ${scn.revision}', color: p.info),
                           StatusPill(label: scn.profile.toUpperCase(), color: p.accent),
+                          const Spacer(),
+                          Text(
+                            'REV ${scn.revision}',
+                            style: AppTheme.mono(context, size: 10.5, color: p.muted),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Text(scn.name, style: Theme.of(context).textTheme.headlineSmall),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 10),
+                      Text(scn.name, style: AppTheme.display(context, size: 26)),
+                      const SizedBox(height: 4),
                       Text(
-                        'ID: ${scn.scenarioId}\nDataset: ${bundle.manifest.name} (${scn.datasetId})\nService date: ${scn.serviceDate} · Window: ${Formatters.formatSecToClock(scn.departureSec)} – ${Formatters.formatSecToClock(scn.returnDeadlineSec)}',
-                        style: TextStyle(color: p.muted, fontSize: 12, height: 1.5),
+                        '${scn.scenarioId}  ·  ${bundle.manifest.name}\n'
+                        '${scn.serviceDate}  ·  ${Formatters.formatSecToClock(scn.departureSec)}–${Formatters.formatSecToClock(scn.returnDeadlineSec)}',
+                        style: AppTheme.mono(context, size: 10.5),
                       ),
+                      const SizedBox(height: 16),
+                      _PhaseStepper(activePhase: phase),
                     ],
                   ),
                 ),
+
                 const SizedBox(height: 12),
                 const SimulatedNoticeBanner(),
 
-                const SizedBox(height: 18),
-                const SectionHeader(title: 'Infrastructure status'),
-                const SizedBox(height: 8),
+                const SizedBox(height: 22),
+                const SectionHeader(
+                  eyebrow: 'Infrastructure impact',
+                  title: 'Closures & disruption',
+                ),
+                const SizedBox(height: 10),
                 if (snap != null)
                   LayoutBuilder(
                     builder: (context, constraints) {
@@ -89,13 +108,13 @@ class SimulationDetailScreen extends ConsumerWidget {
                         physics: const NeverScrollableScrollPhysics(),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: cols,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          mainAxisExtent: 122,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          mainAxisExtent: 118,
                         ),
                         children: [
                           StatTile(
-                            label: 'Closed road segments',
+                            label: 'Closed roads',
                             value: '${snap.maskSummary.totalClosedRoadSegments}',
                             icon: Icons.block_rounded,
                             accent: p.critical,
@@ -128,31 +147,25 @@ class SimulationDetailScreen extends ConsumerWidget {
                   ),
 
                 if (snap != null && snap.metrics.byService.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  const SectionHeader(title: 'Essential service access'),
-                  const SizedBox(height: 8),
-                  ServiceAccessChart(metrics: snap.metrics),
+                  const SizedBox(height: 22),
+                  const SectionHeader(
+                    eyebrow: 'Accessibility',
+                    title: 'Essential service access',
+                  ),
+                  const SizedBox(height: 10),
+                  RepaintBoundary(child: ServiceAccessChart(metrics: snap.metrics)),
                 ],
 
-                const SizedBox(height: 18),
+                const SizedBox(height: 22),
                 SectionHeader(
-                  title: 'Scenario map snapshot',
-                  actionLabel: 'Open 3D view',
-                  onAction: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => Sim3DViewerScreen(
-                          scenarioId: scn.scenarioId,
-                          scenarioName: scn.name,
-                        ),
-                      ),
-                    );
-                  },
+                  eyebrow: 'Cartography',
+                  title: 'Scenario map',
+                  actionLabel: 'Open 3D city',
+                  onAction: open3D,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   child: SizedBox(
                     height: 240,
                     child: RouteReliefMapView(
@@ -165,68 +178,71 @@ class SimulationDetailScreen extends ConsumerWidget {
                   ),
                 ),
 
-                const SizedBox(height: 18),
+                const SizedBox(height: 22),
                 SectionHeader(
-                  title: 'Recorded events',
-                  trailing: '${scn.events.length}',
+                  eyebrow: 'Chronology',
+                  title: 'Event timeline',
+                  trailing: '${scn.events.length} EVENTS',
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 if (scn.events.isEmpty)
                   const SurfaceCard(
                     child: Text('No disruption events recorded — network is at baseline.'),
                   )
                 else
-                  ...scn.events.reversed.map(
-                    (entry) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: SurfaceCard(
-                        padding: const EdgeInsets.all(13),
-                        child: Row(
-                          children: [
-                            Icon(Icons.warning_amber_rounded, color: p.warn, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    entry.event.displayTitle,
-                                    style: TextStyle(color: p.text, fontWeight: FontWeight.w700, fontSize: 13),
-                                  ),
-                                  Text(
-                                    '${Formatters.humanizeKind(entry.event.kind)} · ${entry.event.target ?? 'Network'} · ${Formatters.formatIsoShort(entry.createdAt)}',
-                                    style: TextStyle(color: p.muted, fontSize: 11),
-                                  ),
-                                ],
-                              ),
+                  SurfaceCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < scn.events.length; i++) ...[
+                          _TimelineEventRow(
+                            title: scn.events[scn.events.length - 1 - i].event.displayTitle,
+                            meta:
+                                '${Formatters.humanizeKind(scn.events[scn.events.length - 1 - i].event.kind)} · ${scn.events[scn.events.length - 1 - i].event.target ?? 'Network'}',
+                            time: Formatters.formatIsoShort(
+                              scn.events[scn.events.length - 1 - i].createdAt,
                             ),
-                          ],
-                        ),
-                      ),
+                            isFirst: i == 0,
+                            isLast: i == scn.events.length - 1,
+                          ),
+                        ],
+                      ],
                     ),
                   ),
 
-                const SizedBox(height: 18),
-                const SectionHeader(title: 'Response & recovery info'),
-                const SizedBox(height: 8),
+                const SizedBox(height: 22),
+                const SectionHeader(
+                  eyebrow: '3D fleet models',
+                  title: 'Response & recovery fleet',
+                ),
+                const SizedBox(height: 10),
+                Fleet3DShowcase(
+                  availableCount: resp?.availableVehicles,
+                  totalCount: resp?.totalVehicles,
+                  onOpen3DCity: open3D,
+                ),
+                const SizedBox(height: 12),
                 SurfaceCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _InfoRow(
-                        label: 'Response fleet (sim)',
+                        label: 'Response fleet',
                         value: resp != null && resp.totalVehicles > 0
-                            ? '${resp.availableVehicles} available / ${resp.totalVehicles} total'
+                            ? '${resp.availableVehicles} / ${resp.totalVehicles} ready'
                             : 'Unavailable',
                       ),
+                      Divider(height: 1, color: p.border),
                       _InfoRow(
                         label: 'Active missions',
                         value: resp != null ? '${resp.activeMissionsCount}' : '—',
                       ),
+                      Divider(height: 1, color: p.border),
                       _InfoRow(
-                        label: 'Active recovery shuttles',
+                        label: 'Recovery shuttles',
                         value: snap != null ? '${snap.activeShuttles.length}' : '—',
                       ),
+                      Divider(height: 1, color: p.border),
                       _InfoRow(
                         label: 'Loss restored',
                         value: Formatters.formatPercent(snap?.metrics.lossRestoredPct),
@@ -236,55 +252,210 @@ class SimulationDetailScreen extends ConsumerWidget {
                 ),
 
                 if (scn.snapshots.isNotEmpty) ...[
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 22),
                   SectionHeader(
+                    eyebrow: 'Audit log',
                     title: 'Snapshot history',
                     trailing: '${scn.snapshots.length}',
                   ),
-                  const SizedBox(height: 8),
-                  ...scn.snapshots.take(8).map(
-                    (s) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: SurfaceCard(
-                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-                        child: Row(
-                          children: [
-                            StatusPill(
-                              label: 'REV ${s.revision}',
-                              color: s.phase == 'disrupted'
-                                  ? p.warn
-                                  : s.phase == 'recovered'
-                                      ? p.ok
-                                      : p.info,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${Formatters.humanizeKind(s.phase)} snapshot',
-                                    style: TextStyle(color: p.text, fontWeight: FontWeight.w600, fontSize: 12.5),
+                  const SizedBox(height: 10),
+                  SurfaceCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < scn.snapshots.take(8).length; i++) ...[
+                          if (i > 0) Divider(height: 1, color: p.border),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            child: Row(
+                              children: [
+                                StatusPill(
+                                  label: 'REV ${scn.snapshots[i].revision}',
+                                  color: scn.snapshots[i].phase == 'disrupted'
+                                      ? p.critical
+                                      : scn.snapshots[i].phase == 'recovered'
+                                          ? p.ok
+                                          : p.info,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${Formatters.humanizeKind(scn.snapshots[i].phase)} snapshot',
+                                        style: TextStyle(
+                                          color: p.text,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${scn.snapshots[i].snapshotId} · ${Formatters.formatIsoShort(scn.snapshots[i].createdAt)}',
+                                        style: AppTheme.mono(context, size: 9.5),
+                                      ),
+                                    ],
                                   ),
-                                  Text(
-                                    '${s.snapshotId} · ${Formatters.formatIsoShort(s.createdAt)}',
-                                    style: TextStyle(color: p.muted, fontSize: 10.5),
-                                  ),
-                                ],
-                              ),
+                                ),
+                                Text(
+                                  Formatters.formatPercent(scn.snapshots[i].completePct),
+                                  style: AppTheme.display(context, size: 18, color: p.accent),
+                                ),
+                              ],
                             ),
-                            Text(
-                              Formatters.formatPercent(s.completePct),
-                              style: TextStyle(color: p.accent, fontWeight: FontWeight.w700, fontSize: 13),
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],
               ],
             ),
+    );
+  }
+}
+
+class _PhaseStepper extends StatelessWidget {
+  const _PhaseStepper({required this.activePhase});
+
+  final String activePhase;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final steps = [
+      (key: 'baseline', label: 'Baseline', color: p.info),
+      (key: 'disrupted', label: 'Disrupted', color: p.critical),
+      (key: 'recovered', label: 'Recovered', color: p.ok),
+    ];
+    final activeIdx = steps.indexWhere((s) => s.key == activePhase).clamp(0, 2);
+
+    return Row(
+      children: [
+        for (var i = 0; i < steps.length; i++) ...[
+          if (i > 0)
+            Expanded(
+              child: Container(
+                height: 2,
+                color: i <= activeIdx ? steps[i].color : p.border,
+              ),
+            ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: i == activeIdx ? steps[i].color : p.surfaceRaised,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: i == activeIdx ? steps[i].color : p.border,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  i < activeIdx
+                      ? Icons.check_circle_rounded
+                      : i == activeIdx
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.circle_outlined,
+                  size: 13,
+                  color: i == activeIdx ? Colors.white : p.muted,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  steps[i].label,
+                  style: TextStyle(
+                    color: i == activeIdx ? Colors.white : p.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _TimelineEventRow extends StatelessWidget {
+  const _TimelineEventRow({
+    required this.title,
+    required this.meta,
+    required this.time,
+    required this.isFirst,
+    required this.isLast,
+  });
+
+  final String title;
+  final String meta;
+  final String time;
+  final bool isFirst;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 20,
+            child: Column(
+              children: [
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    color: isFirst ? Colors.transparent : p.border,
+                  ),
+                ),
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isFirst ? p.critical : p.accent,
+                    border: Border.all(color: p.surface, width: 1.5),
+                  ),
+                ),
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    color: isLast ? Colors.transparent : p.border,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(top: isFirst ? 0 : 8, bottom: isLast ? 0 : 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: p.text,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    meta,
+                    style: TextStyle(color: p.muted, fontSize: 11.5),
+                  ),
+                  Text(time, style: AppTheme.mono(context, size: 9.5)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -299,11 +470,19 @@ class _InfoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: TextStyle(color: p.muted, fontSize: 12.5))),
-          Text(value, style: TextStyle(color: p.text, fontWeight: FontWeight.w700, fontSize: 12.5)),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(color: p.muted, fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+          Text(
+            value,
+            style: AppTheme.mono(context, size: 12.5, weight: FontWeight.w700, color: p.text),
+          ),
         ],
       ),
     );

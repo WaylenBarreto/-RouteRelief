@@ -2,24 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/vehicle_3d_viewer.dart';
 import '../../providers/app_providers.dart';
 
 class _OnboardingSlide {
   const _OnboardingSlide({
+    required this.eyebrow,
     required this.title,
     required this.subtitle,
-    required this.icon,
-    required this.accent,
-    required this.secondaryIcon,
-    required this.chipLabel,
+    required this.vehicleSpec,
   });
 
+  final String eyebrow;
   final String title;
   final String subtitle;
-  final IconData icon;
-  final Color accent;
-  final IconData secondaryIcon;
-  final String chipLabel;
+  final FleetModelSpec vehicleSpec;
 }
 
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -31,10 +29,8 @@ class OnboardingScreen extends ConsumerStatefulWidget {
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
-    with SingleTickerProviderStateMixin {
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pageController = PageController();
-  late final AnimationController _pulseCtrl;
   late final TextEditingController _nameCtrl;
 
   int _page = 0;
@@ -44,33 +40,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
 
   static const int _profilePageIndex = 3;
 
-  static const _slides = [
+  static final List<_OnboardingSlide> _slides = [
     _OnboardingSlide(
-      title: 'Navigate disruptions\nwith clarity',
+      eyebrow: 'PANJIM · LIVE 2D & 3D',
+      title: 'Navigate city\ndisruptions clearly',
       subtitle:
-          'See live road closures, flood zones, and interactive 2D & 3D city views for Panjim.',
-      icon: Icons.map_rounded,
-      accent: Color(0xFF4E7A3A),
-      secondaryIcon: Icons.view_in_ar_rounded,
-      chipLabel: 'Live City Map',
+          'Follow live road closures, flood zones, and interactive 3D views powered directly by RouteRelief.',
+      vehicleSpec: fleetModelByKey('firetruck'),
     ),
     _OnboardingSlide(
-      title: 'Alerts that keep\nyou ahead',
+      eyebrow: 'REAL-TIME ALERTS',
+      title: 'Know what changed\nthe moment it hits',
       subtitle:
-          'Track scenario incidents, affected bridges, and recovery updates the moment they happen.',
-      icon: Icons.notifications_active_rounded,
-      accent: Color(0xFFF59E0B),
-      secondaryIcon: Icons.route_rounded,
-      chipLabel: 'Instant Updates',
+          'Instant scenario updates on affected bridges, routes, and response dispatch — clearly labelled.',
+      vehicleSpec: fleetModelByKey('police'),
     ),
     _OnboardingSlide(
-      title: 'Connected with\nyour community',
+      eyebrow: 'LOCAL COMMUNITY',
+      title: 'Move together,\nstay informed',
       subtitle:
-          'Share real-time observations and stay coordinated in the local group chat room.',
-      icon: Icons.forum_rounded,
-      accent: Color(0xFF0E9F9A),
-      secondaryIcon: Icons.groups_rounded,
-      chipLabel: 'Group Chat',
+          'Coordinate with Panjim residents and commuters in a live group chat backed by shared history.',
+      vehicleSpec: fleetModelByKey('van'),
     ),
   ];
 
@@ -97,10 +87,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   @override
   void initState() {
     super.initState();
-    _pulseCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2400),
-    )..repeat();
     final prefs = ref.read(settingsProvider);
     _nameCtrl = TextEditingController(
       text: prefs.profileCompleted && prefs.displayName != 'Community member'
@@ -114,7 +100,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   @override
   void dispose() {
     _pageController.dispose();
-    _pulseCtrl.dispose();
     _nameCtrl.dispose();
     super.dispose();
   }
@@ -181,24 +166,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final isDark = context.isDark;
     final isProfileStep = _page == _profilePageIndex;
     final totalSteps = _slides.length + 1;
-    final activeAccent = isProfileStep
-        ? const Color(0xFF4E7A3A)
-        : _slides[_page].accent;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF080D14) : const Color(0xFFF8FAF9),
+      backgroundColor: p.bg,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: Column(
               children: [
-                // Top bar
+                // Crisp editorial header
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 14, 4),
+                  padding: const EdgeInsets.fromLTRB(18, 14, 14, 6),
                   child: Row(
                     children: [
                       if (isProfileStep)
@@ -211,16 +192,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                           visualDensity: VisualDensity.compact,
                         )
                       else
-                        const _BrandLogoMark(size: 32),
-                      const SizedBox(width: 9),
+                        const RouteReliefLogoMark(size: 32),
+                      const SizedBox(width: 10),
                       Text(
-                        isProfileStep ? 'Set up profile' : 'RouteRelief',
-                        style: TextStyle(
-                          color: p.text,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                        ),
+                        isProfileStep ? 'Profile setup' : 'RouteRelief',
+                        style: AppTheme.display(context, size: 20, letterSpacing: -0.2),
                       ),
                       const Spacer(),
                       if (!isProfileStep)
@@ -229,8 +205,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                           style: TextButton.styleFrom(
                             foregroundColor: p.muted,
                             textStyle: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           child: const Text('Skip'),
@@ -241,7 +217,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                   ),
                 ),
 
-                // Swipeable slides + profile setup step
+                // Swipeable 3D slides + profile setup
                 Expanded(
                   child: PageView.builder(
                     controller: _pageController,
@@ -249,18 +225,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     onPageChanged: (i) => setState(() => _page = i),
                     itemBuilder: (context, index) {
                       if (index == _profilePageIndex) {
-                        return _buildProfileSetupStep(p, isDark);
+                        return _buildProfileSetupStep(p);
                       }
-                      return _SlideView(
-                        slide: _slides[index],
-                        pulse: _pulseCtrl,
-                        isDark: isDark,
-                      );
+                      return _SlideView(slide: _slides[index]);
                     },
                   ),
                 ),
 
-                // Bottom thumb-zone controls
+                // Bottom action area
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
                   child: Column(
@@ -271,15 +243,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                         children: [
                           for (var i = 0; i < totalSteps; i++)
                             AnimatedContainer(
-                              duration: const Duration(milliseconds: 240),
+                              duration: const Duration(milliseconds: 220),
                               curve: Curves.easeOutCubic,
                               margin: const EdgeInsets.symmetric(horizontal: 4),
-                              height: 7,
-                              width: i == _page ? 24 : 7,
+                              height: 6,
+                              width: i == _page ? 26 : 6,
                               decoration: BoxDecoration(
-                                color: i == _page
-                                    ? activeAccent
-                                    : p.border.withValues(alpha: isDark ? 0.9 : 1),
+                                color: i == _page ? p.accent : p.border,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                             ),
@@ -288,53 +258,32 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                       const SizedBox(height: 18),
                       SizedBox(
                         width: double.infinity,
-                        height: 54,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 260),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            color: activeAccent,
-                            boxShadow: [
-                              BoxShadow(
-                                color: activeAccent
-                                    .withValues(alpha: isDark ? 0.35 : 0.26),
-                                blurRadius: 18,
-                                offset: const Offset(0, 7),
-                              ),
-                            ],
+                        height: 52,
+                        child: FilledButton(
+                          onPressed: _onNext,
+                          style: FilledButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: _onNext,
-                              child: Center(
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      isProfileStep
-                                          ? 'Get started'
-                                          : 'Continue',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.2,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Icon(
-                                      isProfileStep
-                                          ? Icons.arrow_forward_rounded
-                                          : Icons.chevron_right_rounded,
-                                      color: Colors.white,
-                                      size: 20,
-                                    ),
-                                  ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                isProfileStep ? 'Get started' : 'Continue',
+                                style: const TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                            ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                isProfileStep
+                                    ? Icons.arrow_forward_rounded
+                                    : Icons.chevron_right_rounded,
+                                size: 20,
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -349,11 +298,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     );
   }
 
-  Widget _buildProfileSetupStep(AppPalette p, bool isDark) {
+  Widget _buildProfileSetupStep(AppPalette p) {
     final initials = _previewInitials(_nameCtrl.text);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -361,45 +310,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
             child: Column(
               children: [
                 AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  width: 78,
-                  height: 78,
+                  duration: const Duration(milliseconds: 200),
+                  width: 76,
+                  height: 76,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: const Color(0xFF4E7A3A).withValues(alpha: 0.16),
-                    border: Border.all(
-                      color: const Color(0xFF4E7A3A).withValues(alpha: 0.45),
-                      width: 2,
-                    ),
+                    color: p.sage,
+                    border: Border.all(color: p.accent.withValues(alpha: 0.4), width: 1.5),
                   ),
                   child: Center(
                     child: initials.isEmpty
-                        ? const Icon(
-                            Icons.person_outline_rounded,
-                            size: 36,
-                            color: Color(0xFF4E7A3A),
-                          )
+                        ? Icon(Icons.person_outline_rounded, size: 34, color: p.accent)
                         : Text(
                             initials,
-                            style: TextStyle(
-                              color: isDark
-                                  ? const Color(0xFF9DE892)
-                                  : const Color(0xFF3E6A2C),
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                            ),
+                            style: AppTheme.display(context, size: 28, color: p.accent),
                           ),
                   ),
                 ),
                 const SizedBox(height: 14),
                 Text(
                   'Create your profile',
-                  style: TextStyle(
-                    color: p.text,
-                    fontSize: 23,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.6,
-                  ),
+                  style: AppTheme.display(context, size: 28),
                 ),
                 const SizedBox(height: 5),
                 Text(
@@ -411,14 +342,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
             ),
           ),
           const SizedBox(height: 22),
-          Text(
-            'Your name *',
-            style: TextStyle(
-              color: p.text,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          Text('YOUR NAME *', style: AppTheme.eyebrow(context)),
           const SizedBox(height: 6),
           TextField(
             controller: _nameCtrl,
@@ -438,14 +362,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
             ),
           ),
           const SizedBox(height: 16),
-          Text(
-            'Area / Neighborhood (optional)',
-            style: TextStyle(
-              color: p.text,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          Text('AREA / NEIGHBORHOOD', style: AppTheme.eyebrow(context)),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
             initialValue: _neighborhoods.contains(_selectedNeighborhood)
@@ -463,18 +380,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
               for (final area in _neighborhoods)
                 DropdownMenuItem(value: area, child: Text(area)),
             ],
-            onChanged: (val) =>
-                setState(() => _selectedNeighborhood = val ?? ''),
+            onChanged: (val) => setState(() => _selectedNeighborhood = val ?? ''),
           ),
           const SizedBox(height: 16),
-          Text(
-            'Role (optional)',
-            style: TextStyle(
-              color: p.text,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          Text('ROLE', style: AppTheme.eyebrow(context)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -495,15 +404,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
 }
 
 class _SlideView extends StatelessWidget {
-  const _SlideView({
-    required this.slide,
-    required this.pulse,
-    required this.isDark,
-  });
+  const _SlideView({required this.slide});
 
   final _OnboardingSlide slide;
-  final Animation<double> pulse;
-  final bool isDark;
 
   @override
   Widget build(BuildContext context) {
@@ -512,118 +415,60 @@ class _SlideView extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 470;
-        final visualSize = compact ? 186.0 : 236.0;
-        final circleSize = compact ? 84.0 : 104.0;
-        final iconSize = compact ? 38.0 : 46.0;
+        final stageHeight = compact ? 185.0 : 250.0;
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                SizedBox(
-                  width: visualSize,
-                  height: visualSize,
-                  child: AnimatedBuilder(
-                    animation: pulse,
-                    builder: (context, _) => CustomPaint(
-                      painter: _RadarRingPainter(
-                        progress: pulse.value,
-                        color: slide.accent,
-                        isDark: isDark,
+                // Real 3D RouteRelief vehicle stage
+                Container(
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: p.border),
+                  ),
+                  padding: const EdgeInsets.all(10),
+                  child: Stack(
+                    children: [
+                      VehicleModel3D(
+                        spec: slide.vehicleSpec,
+                        height: stageHeight,
                       ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Container(
-                            width: circleSize,
-                            height: circleSize,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  slide.accent,
-                                  Color.lerp(slide.accent, Colors.black, 0.18)!,
-                                ],
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: slide.accent.withValues(alpha: 0.36),
-                                  blurRadius: 28,
-                                  offset: const Offset(0, 12),
-                                ),
-                              ],
-                            ),
-                            child: Icon(
-                              slide.icon,
-                              size: iconSize,
-                              color: Colors.white,
-                            ),
+                      Positioned(
+                        top: 10,
+                        left: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: p.surface.withValues(alpha: 0.92),
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(color: p.border),
                           ),
-                          Positioned(
-                            bottom: compact ? 10 : 20,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF141E2B)
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(30),
-                                border: Border.all(
-                                  color: slide.accent.withValues(alpha: 0.35),
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black
-                                        .withValues(alpha: isDark ? 0.35 : 0.08),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    slide.secondaryIcon,
-                                    size: 14,
-                                    color: slide.accent,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    slide.chipLabel,
-                                    style: TextStyle(
-                                      color: p.text,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          child: Text(
+                            slide.vehicleSpec.label.toUpperCase(),
+                            style: AppTheme.eyebrow(context, color: p.accent)
+                                .copyWith(fontSize: 9),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-                SizedBox(height: compact ? 20 : 34),
+                SizedBox(height: compact ? 20 : 30),
+                Text(slide.eyebrow, style: AppTheme.eyebrow(context, color: p.accent)),
+                const SizedBox(height: 8),
                 Text(
                   slide.title,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: p.text,
-                    fontSize: compact ? 24 : 28,
-                    fontWeight: FontWeight.w800,
-                    height: 1.18,
-                    letterSpacing: -0.7,
+                  style: AppTheme.display(
+                    context,
+                    size: compact ? 27 : 33,
+                    height: 1.08,
+                    letterSpacing: -0.6,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -632,7 +477,7 @@ class _SlideView extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: p.muted,
-                    fontSize: compact ? 14 : 15,
+                    fontSize: compact ? 13.5 : 14.5,
                     height: 1.5,
                   ),
                 ),
@@ -643,103 +488,4 @@ class _SlideView extends StatelessWidget {
       },
     );
   }
-}
-
-class _RadarRingPainter extends CustomPainter {
-  _RadarRingPainter({
-    required this.progress,
-    required this.color,
-    required this.isDark,
-  });
-
-  final double progress;
-  final Color color;
-  final bool isDark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-
-    for (final r in [76.0, 102.0]) {
-      canvas.drawCircle(
-        center,
-        r,
-        Paint()
-          ..color = color.withValues(alpha: isDark ? 0.14 : 0.11)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2,
-      );
-    }
-
-    canvas.drawCircle(
-      center,
-      108,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            color.withValues(alpha: isDark ? 0.18 : 0.12),
-            Colors.transparent,
-          ],
-        ).createShader(Rect.fromCircle(center: center, radius: 108)),
-    );
-
-    final pulseR = 56 + (progress * 62);
-    final pulseAlpha = (1.0 - progress) * (isDark ? 0.35 : 0.28);
-    canvas.drawCircle(
-      center,
-      pulseR,
-      Paint()
-        ..color = color.withValues(alpha: pulseAlpha)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _RadarRingPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.color != color ||
-      oldDelegate.isDark != isDark;
-}
-
-/// Exact RouteRelief logo mark matching `dashboard/index.html`.
-class _BrandLogoMark extends StatelessWidget {
-  const _BrandLogoMark({required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        color: Color(0xFF4E7A3A),
-      ),
-      child: CustomPaint(painter: _LogoArrowPainter()),
-    );
-  }
-}
-
-class _LogoArrowPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 32.0;
-    final paint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5 * s
-      ..strokeCap = StrokeCap.square
-      ..strokeJoin = StrokeJoin.miter;
-    canvas.drawLine(Offset(8.5 * s, 22.5 * s), Offset(22.5 * s, 10.5 * s), paint);
-    final corner = Path()
-      ..moveTo(11 * s, 10 * s)
-      ..lineTo(23 * s, 10 * s)
-      ..lineTo(23 * s, 22 * s);
-    canvas.drawPath(corner, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
