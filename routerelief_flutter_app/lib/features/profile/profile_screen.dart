@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../data/repositories/routerelief_repository.dart';
 import '../../providers/app_providers.dart';
 
 class ProfileSettingsScreen extends ConsumerStatefulWidget {
@@ -16,10 +17,16 @@ class ProfileSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
+  late final TextEditingController _apiCtrl;
+  late final TextEditingController _scenarioCtrl;
   late final TextEditingController _nameCtrl;
+  late final TextEditingController _wsCtrl;
   late String _neighborhood;
   late String _role;
-  bool _saving = false;
+  late int _pollSec;
+  bool _testing = false;
+  String? _statusMsg;
+  bool _statusOk = false;
 
   static const List<String> _neighborhoods = [
     'Fontainhas',
@@ -45,33 +52,59 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
   void initState() {
     super.initState();
     final s = ref.read(settingsProvider);
+    _apiCtrl = TextEditingController(text: s.apiBaseUrl);
+    _scenarioCtrl = TextEditingController(text: s.scenarioId);
     _nameCtrl = TextEditingController(text: s.displayName);
+    _wsCtrl = TextEditingController(text: s.chatWsUrl);
     _neighborhood = s.neighborhood;
     _role = s.role;
+    _pollSec = s.pollIntervalSec;
   }
 
   @override
   void dispose() {
+    _apiCtrl.dispose();
+    _scenarioCtrl.dispose();
     _nameCtrl.dispose();
+    _wsCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _saveProfile() async {
-    setState(() => _saving = true);
-    final messenger = ScaffoldMessenger.of(context);
+  Future<void> _saveAndTest() async {
+    setState(() {
+      _testing = true;
+      _statusMsg = null;
+    });
+
+    final url = AppConfig.normalizeBaseUrl(_apiCtrl.text);
+    await ref.read(settingsProvider.notifier).update(
+          apiBaseUrl: url,
+          scenarioId: _scenarioCtrl.text.trim(),
+          displayName: _nameCtrl.text.trim(),
+          neighborhood: _neighborhood,
+          role: _role,
+          profileCompleted: true,
+          chatWsUrl: _wsCtrl.text.trim(),
+          pollIntervalSec: _pollSec,
+        );
+
     try {
-      await ref.read(settingsProvider.notifier).update(
-            displayName: _nameCtrl.text.trim(),
-            neighborhood: _neighborhood,
-            role: _role,
-            profileCompleted: true,
-          );
+      final repo = RouteReliefRepository(baseUrl: url);
+      await repo.testHealth();
       if (!mounted) return;
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Profile saved.')),
-      );
+      setState(() {
+        _statusOk = true;
+        _statusMsg = 'Connected to $url successfully. Syncing live data…';
+      });
+      ref.read(liveSyncProvider.notifier).refresh(initial: true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusOk = false;
+        _statusMsg = 'Saved, but could not reach backend: $e';
+      });
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _testing = false);
     }
   }
 
@@ -187,24 +220,110 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 16),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 22),
+          const SectionHeader(eyebrow: 'Server & sync', title: 'Connection'),
+          const SizedBox(height: 10),
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  kIsWeb
+                      ? 'Chrome/Web: http://127.0.0.1:8000 (use --web-port 4173 for CORS).'
+                      : 'Emulator: http://10.0.2.2:8000 · Phone: http://<PC-LAN-IP>:8000',
+                  style: TextStyle(color: p.muted, fontSize: 11.5, height: 1.4),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _apiCtrl,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Backend API Base URL',
+                    hintText: 'http://127.0.0.1:8000',
+                    prefixIcon: Icon(Icons.dns_outlined),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _scenarioCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Pinned Scenario ID (optional)',
+                    hintText: 'Blank = auto-follow active scenario',
+                    prefixIcon: Icon(Icons.layers_outlined),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _wsCtrl,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Chat WebSocket override (optional)',
+                    hintText: 'Auto-derived (/ws/community)',
+                    prefixIcon: Icon(Icons.forum_outlined),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Fallback poll interval',
+                        style: TextStyle(color: p.text, fontSize: 13, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Text(
+                      '${_pollSec}s',
+                      style: AppTheme.mono(context, size: 12, color: p.accent),
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: _pollSec.toDouble(),
+                  min: AppConfig.minPollIntervalSec.toDouble(),
+                  max: AppConfig.maxPollIntervalSec.toDouble(),
+                  divisions: AppConfig.maxPollIntervalSec - AppConfig.minPollIntervalSec,
+                  label: '${_pollSec}s',
+                  onChanged: (v) => setState(() => _pollSec = v.round()),
+                ),
+                const SizedBox(height: 6),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: _saving ? null : _saveProfile,
-                    icon: _saving
-                        ? const SizedBox(
+                    onPressed: _testing ? null : _saveAndTest,
+                    icon: _testing
+                        ? SizedBox(
                             width: 16,
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: context.isDark
+                                  ? AppColors.nightCanvas
+                                  : AppColors.paper,
                             ),
                           )
                         : const Icon(Icons.check_circle_outline_rounded, size: 18),
-                    label: Text(_saving ? 'Saving…' : 'Save profile'),
+                    label: Text(_testing ? 'Testing connection…' : 'Save & test connection'),
                   ),
                 ),
+                if (_statusMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: (_statusOk ? p.ok : p.critical).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(
+                        color: (_statusOk ? p.ok : p.critical).withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Text(_statusMsg!, style: TextStyle(color: p.text, fontSize: 12)),
+                  ),
+                ],
               ],
             ),
           ),
