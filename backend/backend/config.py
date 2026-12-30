@@ -1,14 +1,17 @@
 """Central configuration and path constants for RouteRelief."""
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(os.getenv("ROUTERELIEF_DATA_DIR", str(ROOT / "data")))
 RAW_DIR = DATA_DIR / "raw"
 DERIVED_DIR = DATA_DIR / "derived"
-FIXTURES_DIR = DATA_DIR / "fixtures"
+# Keep git-tracked seed fixtures and demo.json anchored to the bundled app root
+# so mounting a persistent disk at ROUTERELIEF_DATA_DIR never hides them.
+FIXTURES_DIR = ROOT / "data" / "fixtures"
 SNAPSHOTS_DIR = DATA_DIR / "snapshots"
-DB_PATH = DATA_DIR / "routerelief.sqlite"
-DEMO_JSON_PATH = DATA_DIR / "demo.json"
+DB_PATH = Path(os.getenv("ROUTERELIEF_DB_PATH", str(DATA_DIR / "routerelief.sqlite")))
+DEMO_JSON_PATH = ROOT / "data" / "demo.json"
 WEB_DIST_DIR = ROOT / "web" / "dist"
 
 DEFAULT_DATASET_ID = "panjim-osm"

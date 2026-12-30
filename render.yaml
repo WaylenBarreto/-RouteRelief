@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: routerelief-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Auto-creates a clean Panjim showcase scenario whenever the DB is empty
+      # (protects against Render Free ephemeral restarts during judging).
+      - key: ROUTERELIEF_AUTO_SEED
+        value: "1"
+      # Replace with your deployed Vercel origin(s), comma-separated (no trailing slash).
+      # Example: https://routerelief.vercel.app,http://127.0.0.1:5173,http://127.0.0.1:4173
+      - key: CORS_ORIGINS
+        sync: false
+      # Optional: allow Vercel preview URLs without editing CORS_ORIGINS on every branch deploy.
+      # Example: https://.*\\.vercel\\.app
+      - key: CORS_ORIGIN_REGEX
+        sync: false
+      # Passed to the backend/web Docker build so the 3D sim's "Dashboard" button
+      # returns to your Vercel URL (include trailing slash).
+      - key: VITE_DASHBOARD_URL
+        sync: false

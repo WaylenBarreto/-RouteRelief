@@ -31,6 +31,11 @@ class Sim3DViewerScreen extends ConsumerWidget {
       },
     );
 
+    final portSuffix =
+        (targetUri.hasPort && targetUri.port != 80 && targetUri.port != 443)
+            ? ':${targetUri.port}'
+            : '';
+
     return Scaffold(
       appBar: AppBar(
         title: Column(
@@ -43,7 +48,7 @@ class Sim3DViewerScreen extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              'Live city view · ${targetUri.host}:${targetUri.port}',
+              'Live city view · ${targetUri.host}$portSuffix',
               style: TextStyle(color: p.muted, fontSize: 11, fontWeight: FontWeight.w400),
             ),
           ],

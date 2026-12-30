@@ -11,6 +11,7 @@ import asyncio
 import heapq
 import json
 import mimetypes
+import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -190,23 +191,58 @@ def _notify_scenario_updated(
         pass
 
 
+def _auto_seed_default_scenario_if_empty() -> None:
+    """Optionally seed a baseline Panjim scenario on fresh/ephemeral startup."""
+    try:
+        if storage.list_scenarios(limit=1):
+            return
+        ds = load_dataset(DEFAULT_DATASET_ID)
+        defaults = ds.manifest.get("defaults", {})
+        api_create_scenario(CreateScenarioRequest(
+            dataset_id=ds.dataset_id,
+            name=f"{ds.manifest.get('name', ds.dataset_id)} showcase scenario",
+            service_date=ds.manifest.get("service_date"),
+            departure_sec=int(defaults.get("departure_sec", 8 * 3600)),
+            visit_duration_sec=int(defaults.get("visit_duration_sec", 30 * 60)),
+            return_deadline_sec=int(defaults.get("return_deadline_sec", 12 * 3600)),
+            max_outbound_sec=int(defaults.get("max_outbound_sec", 60 * 60)),
+            max_walk_sec=int(defaults.get("max_walk_sec", 20 * 60)),
+            profile="standard",
+            use_demand=bool(ds.manifest.get("has_demand", False)),
+        ))
+    except Exception as exc:
+        print(f"[RouteRelief] auto-seed skipped: {exc}")
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     global _main_loop
     _main_loop = asyncio.get_running_loop()
+    auto_seed = os.getenv("ROUTERELIEF_AUTO_SEED", "0").strip().lower() in ("1", "true", "yes")
+    if auto_seed:
+        asyncio.create_task(asyncio.to_thread(_auto_seed_default_scenario_if_empty))
     yield
     _main_loop = None
 
 
+_DEFAULT_CORS_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+]
+_env_cors_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+_cors_origin_regex = os.getenv("CORS_ORIGIN_REGEX", "").strip() or None
+
 app = FastAPI(title="RouteRelief API", version="1.0.0", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-    ],
+    allow_origins=_env_cors_origins or _DEFAULT_CORS_ORIGINS,
+    allow_origin_regex=_cors_origin_regex,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
@@ -358,7 +394,11 @@ def _load_scenario_events(scenario: dict[str, Any]) -> list[ScenarioEvent]:
 # ---------------------------------------------------------------------------
 @app.get("/api/health")
 def health() -> dict[str, Any]:
-    return {"status": "ok", "service": "RouteRelief", "local_only": True}
+    return {
+        "status": "ok",
+        "service": "RouteRelief",
+        "local_only": not bool(_env_cors_origins or _cors_origin_regex),
+    }
 
 
 @app.get("/api/datasets")
