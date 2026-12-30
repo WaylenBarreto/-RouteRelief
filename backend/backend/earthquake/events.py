@@ -6,11 +6,12 @@ import math
 from pathlib import Path
 from typing import Any
 
-from backend.config import ROOT
+from backend.config import ROOT, WEB_DIST_DIR
 from backend.dataset import Dataset
 from backend.earthquake.debris import get_scene_origin_utm, utm_to_local_xz
 
 BUILDINGS_GEOJSON_PATH = ROOT / "web" / "public" / "city" / "buildings.geojson"
+BUILDINGS_DIST_GEOJSON_PATH = WEB_DIST_DIR / "city" / "buildings.geojson"
 
 # 20 real Panjim OSM buildings spread across 7 neighborhoods right next to active KTCL routes.
 # Hypothetical demo selection only — does NOT assert structural vulnerability.
@@ -76,9 +77,10 @@ EARTHQUAKE_ZONE_PRESETS: list[dict[str, Any]] = [
 
 def load_selectable_buildings(dataset: Dataset) -> list[dict[str, Any]]:
     """Return selectable BuildingSpecs with real OSM footprints and transparent height provenance."""
-    if not BUILDINGS_GEOJSON_PATH.is_file() or not dataset.manifest.get("map_assets", {}).get("city_layers_url"):
+    buildings_path = BUILDINGS_GEOJSON_PATH if BUILDINGS_GEOJSON_PATH.is_file() else BUILDINGS_DIST_GEOJSON_PATH
+    if not buildings_path.is_file() or not dataset.manifest.get("map_assets", {}).get("city_layers_url"):
         return []
-    fc = json.loads(BUILDINGS_GEOJSON_PATH.read_text(encoding="utf-8"))
+    fc = json.loads(buildings_path.read_text(encoding="utf-8"))
     assert dataset.to_utm is not None
     _, _, origin_e, origin_n, epsg = get_scene_origin_utm(dataset)
 

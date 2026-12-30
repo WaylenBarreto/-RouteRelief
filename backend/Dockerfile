@@ -23,6 +23,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/backend ./backend
 COPY backend/data ./data
+COPY backend/web/public ./web/public
 COPY --from=web-build /web/dist ./web/dist
 
 EXPOSE 8000
