@@ -21,6 +21,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -239,6 +240,7 @@ _env_cors_origins = [
 _cors_origin_regex = os.getenv("CORS_ORIGIN_REGEX", "").strip() or None
 
 app = FastAPI(title="RouteRelief API", version="1.0.0", lifespan=_lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_env_cors_origins or _DEFAULT_CORS_ORIGINS,

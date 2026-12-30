@@ -198,6 +198,7 @@ export const liveSimulationApi = {
     return request<LiveManifest>(`/api/dataset?dataset_id=${encodeURIComponent(list.default_dataset_id)}`);
   },
   getFeatures: (datasetId: string) => request<LiveFeatureCollection>(`/api/features?dataset_id=${encodeURIComponent(datasetId)}&kind=all`),
+  getActiveScenario: () => request<{ active_scenario_id: string | null; scenario: LiveScenario | null }>('/api/active-scenario'),
   getScenario: (scenarioId: string) => request<LiveScenario>(`/api/scenarios/${encodeURIComponent(scenarioId)}`),
   getSnapshot: (snapshotId: string) => request<LiveSnapshot>(`/api/snapshots/${encodeURIComponent(snapshotId)}`),
   getResponseFleet: (datasetId: string, scenarioId: string) =>
