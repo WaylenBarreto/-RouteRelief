@@ -345,29 +345,35 @@ export default function App(){
       setLiveLoading(true);setLiveError('');
       let recoveryNote='';
       try{
-        const manifest=await liveSimulationApi.getDataset();
-        const features=await liveSimulationApi.getFeatures(manifest.dataset_id);
-        setResources(current=>({...current,buses:manifest.defaults.max_buses,drivers:manifest.defaults.max_drivers,capacity:manifest.defaults.bus_capacity,hours:manifest.defaults.max_bus_hours}));
-        let scenario:LiveScenario|null=null;
         const storedId=new URLSearchParams(window.location.search).get('scenario_id')||window.localStorage.getItem('routerelief-live-scenario');
-        if(storedId){
-          try{const existing=await liveSimulationApi.getScenario(storedId);if(existing.dataset_id===manifest.dataset_id)scenario=existing;}
-          catch{window.localStorage.removeItem('routerelief-live-scenario');recoveryNote='The saved scenario was unavailable. A fresh Panjim scenario was opened.';}
+        const [manifest,initialScenario]=await Promise.all([
+          liveSimulationApi.getDataset(),
+          storedId
+            ? liveSimulationApi.getScenario(storedId).catch(()=>{window.localStorage.removeItem('routerelief-live-scenario');recoveryNote='The saved scenario was unavailable. Opened the active Panjim scenario.';return null;})
+            : liveSimulationApi.getActiveScenario().then(res=>res.scenario).catch(()=>null),
+        ]);
+        const featuresPromise=liveSimulationApi.getFeatures(manifest.dataset_id);
+        setResources(current=>({...current,buses:manifest.defaults.max_buses,drivers:manifest.defaults.max_drivers,capacity:manifest.defaults.bus_capacity,hours:manifest.defaults.max_bus_hours}));
+        let scenario:LiveScenario|null=initialScenario&&initialScenario.dataset_id===manifest.dataset_id?initialScenario:null;
+        if(!scenario){
+          const active=await liveSimulationApi.getActiveScenario().then(res=>res.scenario).catch(()=>null);
+          if(active&&active.dataset_id===manifest.dataset_id)scenario=active;
         }
         if(!scenario){
           const created=await liveSimulationApi.createScenario(manifest);
           scenario=await liveSimulationApi.getScenario(created.scenario_id);
-          window.localStorage.setItem('routerelief-live-scenario',scenario.scenario_id);
         }
+        window.localStorage.setItem('routerelief-live-scenario',scenario.scenario_id);
         const loadSnapshots=async(current:LiveScenario)=>{
           const latestId=current.latest_snapshot_id||current.baseline_snapshot_id;
           const [latest,baseline]=await Promise.all([
             latestId?liveSimulationApi.getSnapshot(latestId):Promise.resolve(null),
-            current.baseline_snapshot_id?liveSimulationApi.getSnapshot(current.baseline_snapshot_id):Promise.resolve(null),
+            current.baseline_snapshot_id&&current.baseline_snapshot_id!==latestId?liveSimulationApi.getSnapshot(current.baseline_snapshot_id):Promise.resolve(null),
           ]);
-          return {latest,baseline};
+          return {latest,baseline:baseline??latest};
         };
         let snapshots:{latest:LiveSnapshot|null;baseline:LiveSnapshot|null};
+        const fleetPromise=liveSimulationApi.getResponseFleet(manifest.dataset_id,scenario.scenario_id).catch(()=>null);
         try{snapshots=await loadSnapshots(scenario);}
         catch(error){
           const message=error instanceof Error?error.message:'';
@@ -378,7 +384,7 @@ export default function App(){
           snapshots=await loadSnapshots(scenario);
           recoveryNote='A saved snapshot was missing. A fresh Panjim scenario is ready.';
         }
-        const fleet=await liveSimulationApi.getResponseFleet(manifest.dataset_id,scenario.scenario_id).catch(()=>null);
+        const [features,fleet]=await Promise.all([featuresPromise,fleetPromise]);
         if(cancelled)return;
         setLiveManifest(manifest);setLiveFeatures(features);setLiveScenario(scenario);setLiveSnapshot(snapshots.latest);setLiveBaseline(snapshots.baseline);
         setLiveFleetCount(fleet?.fleet.filter(vehicle=>vehicle.status==='available').length??fleet?.fleet.length??null);
@@ -392,7 +398,10 @@ export default function App(){
   useEffect(()=>{
     if(!liveScenario)return;
     let cancelled=false;
+    let inFlight=false;
     const refresh=async()=>{
+      if(inFlight)return;
+      inFlight=true;
       try{
         const next=await liveSimulationApi.getScenario(liveScenario.scenario_id);
         if(cancelled)return;
@@ -403,8 +412,9 @@ export default function App(){
         }
         if(!cancelled){setLiveError('');setLastSyncAt(new Date().toISOString());}
       }catch(error){if(!cancelled)setLiveError(error instanceof Error?error.message:'Live refresh failed');}
+      finally{inFlight=false;}
     };
-    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},2500);
+    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},6000);
     const focus=()=>{if(document.visibilityState==='visible')void refresh();};
     document.addEventListener('visibilitychange',focus);
     return()=>{cancelled=true;window.clearInterval(timer);document.removeEventListener('visibilitychange',focus);};
